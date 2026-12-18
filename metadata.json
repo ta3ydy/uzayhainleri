@@ -1,0 +1,6 @@
+{
+  "name": "Uzay Hainleri",
+  "description": "Arkadaşlarınızla gerçek zamanlı oynayabileceğiniz çok oyunculu Türkçe sosyal çıkarım oyunu.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
