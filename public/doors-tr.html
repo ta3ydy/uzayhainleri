@@ -1,0 +1,2982 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>KAPILAR 3D — Türkçe Çok Oyunculu Korku</title>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.164.1/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.164.1/examples/jsm/"
+      }
+    }
+  </script>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <style>
+    :root {
+      --bg: #07060a;
+      --panel: rgba(13, 12, 18, 0.94);
+      --panel-2: rgba(24, 21, 32, 0.94);
+      --border: rgba(245, 198, 92, 0.28);
+      --gold: #f5c65c;
+      --gold-bright: #ffe18d;
+      --cyan: #38bdf8;
+      --red: #f43f5e;
+      --green: #10b981;
+      --text: #f8f5ef;
+      --muted: #b0a89f;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      overscroll-behavior: none;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    button, input {
+      font-family: inherit;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    #canvasMount {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      touch-action: none;
+    }
+
+    #canvasMount canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    /* Screen Fx Overlays */
+    #vignette {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 4;
+      background: radial-gradient(circle at 50% 50%, rgba(0,0,0,0) 46%, rgba(0,0,0,0.68) 100%);
+      transition: background 0.2s ease;
+    }
+
+    #damageFlash {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 12;
+      background: rgba(225, 29, 72, 0.48);
+      opacity: 0;
+      transition: opacity 0.16s ease;
+    }
+
+    #reviveGlow {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 11;
+      box-shadow: inset 0 0 110px 30px rgba(245, 198, 92, 0.75);
+      opacity: 0;
+      transition: opacity 0.25s ease;
+    }
+
+    #banishFlash {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 13;
+      background: radial-gradient(circle at 50% 50%, rgba(125, 211, 252, 0.85), rgba(245, 198, 92, 0.55) 45%, rgba(0,0,0,0) 80%);
+      opacity: 0;
+      transition: opacity 0.2s ease;
+    }
+
+    #closetMask {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 6;
+      background:
+        repeating-linear-gradient(
+          90deg,
+          rgba(5, 3, 2, 0.94) 0px,
+          rgba(5, 3, 2, 0.94) 16%,
+          rgba(0, 0, 0, 0) 16%,
+          rgba(0, 0, 0, 0) 21%
+        );
+    }
+
+    #a90Overlay {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 18;
+      background: rgba(153, 27, 27, 0.52);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      text-align: center;
+    }
+    .a90-stop {
+      width: 150px;
+      height: 150px;
+      border-radius: 50%;
+      border: 8px solid #fff;
+      background: #dc2626;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 38px;
+      font-weight: 900;
+      letter-spacing: 0.06em;
+      color: #fff;
+      box-shadow: 0 0 50px rgba(255, 0, 0, 0.75);
+    }
+
+    #crosshair {
+      position: fixed;
+      left: 50%;
+      top: 50%;
+      width: 8px;
+      height: 8px;
+      margin: -4px 0 0 -4px;
+      border-radius: 50%;
+      border: 2px solid rgba(255, 255, 255, 0.85);
+      background: rgba(245, 198, 92, 0.45);
+      pointer-events: none;
+      z-index: 15;
+    }
+
+    #interactPrompt {
+      position: fixed;
+      left: 50%;
+      top: calc(50% + 28px);
+      transform: translateX(-50%);
+      z-index: 16;
+      padding: 6px 14px;
+      border-radius: 8px;
+      background: rgba(10, 8, 14, 0.88);
+      border: 1px solid var(--gold);
+      color: var(--gold-bright);
+      font-size: 13px;
+      font-weight: 800;
+      pointer-events: none;
+      white-space: nowrap;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
+    }
+
+    #monsterAlert {
+      position: fixed;
+      top: 66px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 22;
+      padding: 8px 18px;
+      border-radius: 10px;
+      background: rgba(127, 29, 29, 0.94);
+      border: 1px solid #fda4af;
+      color: #ffe4e6;
+      font-size: 13px;
+      font-weight: 900;
+      letter-spacing: 0.04em;
+      pointer-events: none;
+      white-space: nowrap;
+    }
+
+    /* HUD */
+    #hud {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      pointer-events: none;
+    }
+
+    .hud-top-left {
+      position: fixed;
+      top: 10px;
+      left: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      pointer-events: auto;
+      max-width: 56vw;
+    }
+
+    .hud-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .hud-badge {
+      padding: 5px 10px;
+      border-radius: 9px;
+      background: rgba(12, 10, 16, 0.86);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      font-size: 12px;
+      font-weight: 800;
+      color: #f8f5ef;
+      white-space: nowrap;
+    }
+    .hud-badge.gold { border-color: rgba(245, 198, 92, 0.55); color: var(--gold-bright); }
+    .hud-badge.crux { border-color: rgba(56, 189, 248, 0.55); color: #7dd3fc; }
+    .hud-badge.door { border-color: rgba(255, 255, 255, 0.25); color: #fff; }
+    .hud-badge.timer { border-color: rgba(96, 165, 250, 0.7); color: #93c5fd; background: rgba(15, 23, 42, 0.9); }
+
+    .hp-wrap {
+      width: 170px;
+      height: 12px;
+      border-radius: 99px;
+      background: rgba(15, 12, 20, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      overflow: hidden;
+    }
+    .hp-fill {
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(90deg, #dc2626, #f97316, #22c55e);
+      transition: width 0.2s ease;
+    }
+
+    .hud-top-right {
+      position: fixed;
+      top: 10px;
+      right: 10px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 6px;
+      pointer-events: auto;
+      max-width: 52vw;
+    }
+
+    .hud-btn {
+      height: 34px;
+      padding: 0 11px;
+      border-radius: 9px;
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      background: rgba(14, 12, 20, 0.9);
+      color: #f8f5ef;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.03em;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .hud-btn:hover { border-color: var(--gold); color: var(--gold-bright); }
+    .hud-btn.shop { border-color: rgba(245, 198, 92, 0.7); color: var(--gold-bright); background: rgba(45, 31, 10, 0.92); }
+    .hud-btn.off { border-color: rgba(244, 63, 94, 0.65); color: #fda4af; background: rgba(65, 12, 24, 0.92); }
+    .hud-btn.on { border-color: rgba(16, 185, 129, 0.65); color: #6ee7b7; background: rgba(8, 42, 32, 0.92); }
+
+    .inv-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      font-size: 11px;
+      color: #e2e8f0;
+    }
+    .inv-chip {
+      padding: 3px 8px;
+      border-radius: 7px;
+      background: rgba(18, 16, 24, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      font-weight: 700;
+    }
+
+    /* Chat */
+    #chatToggleBtn {
+      position: fixed;
+      left: 12px;
+      bottom: 168px;
+      z-index: 28;
+      height: 36px;
+      padding: 0 13px;
+      border-radius: 10px;
+      border: 1px solid rgba(245, 198, 92, 0.5);
+      background: rgba(14, 12, 20, 0.9);
+      color: var(--gold-bright);
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      pointer-events: auto;
+    }
+    #chatBox {
+      position: fixed;
+      left: 12px;
+      bottom: 210px;
+      width: min(320px, calc(100vw - 24px));
+      height: 220px;
+      z-index: 29;
+      background: rgba(10, 9, 15, 0.93);
+      border: 1px solid rgba(245, 198, 92, 0.35);
+      border-radius: 12px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      pointer-events: auto;
+    }
+    #chatLog {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px 10px;
+      font-size: 12px;
+      line-height: 1.4;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .chat-line { color: #f1f5f9; word-break: break-word; }
+    .chat-line strong { color: var(--gold-bright); }
+    .chat-line.sys { color: #7dd3fc; font-weight: 700; }
+    #chatForm {
+      display: flex;
+      gap: 6px;
+      padding: 7px;
+      border-top: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(18, 16, 26, 0.96);
+    }
+    #chatInput {
+      flex: 1;
+      min-width: 0;
+      height: 34px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      background: #0a0910;
+      color: #fff;
+      padding: 0 10px;
+      font-size: 12px;
+      outline: none;
+    }
+    #chatSendBtn {
+      height: 34px;
+      padding: 0 12px;
+      border-radius: 8px;
+      border: none;
+      background: var(--gold);
+      color: #1c1304;
+      font-size: 11px;
+      font-weight: 900;
+      cursor: pointer;
+    }
+
+    #pcHint {
+      position: fixed;
+      left: 50%;
+      bottom: 10px;
+      transform: translateX(-50%);
+      z-index: 18;
+      padding: 5px 12px;
+      border-radius: 8px;
+      background: rgba(10, 9, 14, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      font-size: 11px;
+      color: #cbd5e1;
+      pointer-events: none;
+      white-space: nowrap;
+    }
+
+    /* Mobile Controls */
+    #joystick {
+      position: fixed;
+      left: 16px;
+      bottom: 18px;
+      width: 126px;
+      height: 126px;
+      border-radius: 50%;
+      background: rgba(20, 18, 28, 0.52);
+      border: 2px solid rgba(245, 198, 92, 0.45);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 26;
+      pointer-events: auto;
+      touch-action: none;
+    }
+    #joyKnob {
+      width: 52px;
+      height: 52px;
+      border-radius: 50%;
+      background: rgba(245, 198, 92, 0.45);
+      border: 2px solid rgba(255, 255, 255, 0.85);
+      pointer-events: none;
+    }
+
+    #mobileBtns {
+      position: fixed;
+      right: 14px;
+      bottom: 18px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 9px;
+      z-index: 26;
+      pointer-events: auto;
+    }
+    .mob-row {
+      display: flex;
+      gap: 9px;
+    }
+    .mob-btn {
+      width: 68px;
+      height: 68px;
+      border-radius: 50%;
+      border: 2px solid rgba(255, 255, 255, 0.38);
+      background: rgba(18, 16, 26, 0.72);
+      color: #f8f5ef;
+      font-size: 10px;
+      font-weight: 900;
+      text-align: center;
+      padding: 4px;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    .mob-btn.gold { border-color: var(--gold); color: var(--gold-bright); background: rgba(58, 39, 9, 0.8); }
+    .mob-btn.crux { border-color: var(--cyan); color: #bae6fd; background: rgba(12, 48, 72, 0.82); }
+    .mob-btn.active { background: rgba(16, 185, 129, 0.78); color: #031f16; border-color: #fff; }
+
+    /* Start / Lobby Screen */
+    #startScreen {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      overflow-y: auto;
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+      padding: 20px 14px 36px;
+      background: radial-gradient(circle at 50% 20%, rgba(120, 74, 20, 0.24), rgba(7, 6, 10, 0.9) 62%);
+    }
+    .start-card {
+      width: 100%;
+      max-width: 820px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 22px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7);
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .start-top {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+    .game-title {
+      font-size: clamp(26px, 5vw, 38px);
+      font-weight: 900;
+      letter-spacing: 0.04em;
+      color: var(--gold-bright);
+    }
+    .game-sub {
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .field-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+    .field-box label {
+      display: block;
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--gold);
+      margin-bottom: 5px;
+      letter-spacing: 0.05em;
+    }
+    .input {
+      width: 100%;
+      height: 42px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: #0c0a12;
+      color: #fff;
+      padding: 0 12px;
+      font-size: 14px;
+      font-weight: 700;
+      outline: none;
+    }
+    .input:focus { border-color: var(--gold); }
+
+    .mode-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+    .mode-card {
+      text-align: left;
+      padding: 10px;
+      border-radius: 11px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(20, 17, 27, 0.9);
+      color: #e2e8f0;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .mode-card strong { font-size: 12.5px; color: #fff; }
+    .mode-card span { font-size: 10.5px; color: var(--muted); line-height: 1.3; }
+    .mode-card.active {
+      border-color: var(--gold);
+      background: rgba(74, 50, 14, 0.65);
+    }
+    .mode-card.active strong { color: var(--gold-bright); }
+
+    .btn-row {
+      display: grid;
+      grid-template-columns: 1.2fr 1fr 1fr;
+      gap: 10px;
+    }
+    .primary-btn {
+      height: 46px;
+      border-radius: 11px;
+      border: none;
+      background: linear-gradient(135deg, #d97706, #f5c65c);
+      color: #1c1304;
+      font-size: 14px;
+      font-weight: 900;
+      cursor: pointer;
+      letter-spacing: 0.03em;
+    }
+    .secondary-btn {
+      height: 46px;
+      border-radius: 11px;
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      background: #1d1a26;
+      color: #fff;
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .secondary-btn:hover { border-color: var(--gold); }
+    .primary-btn:disabled, .secondary-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .mp-status {
+      font-size: 12px;
+      color: #7dd3fc;
+      background: rgba(12, 34, 54, 0.72);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 9px;
+      padding: 8px 12px;
+    }
+
+    /* Modals (Shop & Game Over) */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 65;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      background: rgba(5, 4, 8, 0.86);
+    }
+    .modal {
+      width: 100%;
+      max-width: 560px;
+      max-height: 90dvh;
+      overflow-y: auto;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .modal-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+      padding-bottom: 10px;
+    }
+    .modal-head h2 { font-size: 20px; color: var(--gold-bright); }
+    .shop-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+    }
+    .shop-item {
+      padding: 12px;
+      border-radius: 11px;
+      background: var(--panel-2);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      justify-content: space-between;
+    }
+    .shop-item strong { font-size: 14px; color: #fff; }
+    .shop-item p { font-size: 11.5px; color: var(--muted); line-height: 1.35; }
+    .buy-btn {
+      height: 36px;
+      border-radius: 8px;
+      border: none;
+      background: var(--gold);
+      color: #1c1304;
+      font-size: 12px;
+      font-weight: 900;
+      cursor: pointer;
+    }
+    .buy-btn:disabled { background: #332e27; color: #8c8273; cursor: not-allowed; }
+
+    .gameover-card {
+      text-align: center;
+      align-items: center;
+    }
+    .gameover-title {
+      font-size: clamp(32px, 7vw, 48px);
+      font-weight: 900;
+      color: var(--red);
+      letter-spacing: 0.05em;
+    }
+
+    @media (max-width: 760px) {
+      .mode-grid { grid-template-columns: repeat(2, 1fr); }
+      .field-grid { grid-template-columns: 1fr; }
+      .btn-row { grid-template-columns: 1fr; }
+      .shop-grid { grid-template-columns: 1fr; }
+      #pcHint { display: none; }
+    }
+    @media (min-width: 901px) {
+      #chatToggleBtn { bottom: 16px; }
+      #chatBox { bottom: 58px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="canvasMount"></div>
+  <div id="vignette"></div>
+  <div id="damageFlash"></div>
+  <div id="reviveGlow"></div>
+  <div id="banishFlash"></div>
+  <div id="closetMask" class="hidden"></div>
+
+  <div id="a90Overlay" class="hidden">
+    <div class="a90-stop">DUR!</div>
+    <div style="font-size:20px;font-weight:900;color:#fff;">HAREKET ETME!</div>
+  </div>
+
+  <div id="crosshair" class="hidden"></div>
+  <div id="interactPrompt" class="hidden"></div>
+  <div id="monsterAlert" class="hidden"></div>
+
+  <!-- HUD -->
+  <div id="hud" class="hidden">
+    <div class="hud-top-left">
+      <div class="hud-row">
+        <span id="doorBadge" class="hud-badge door">KAPI: 0001</span>
+        <span id="modeBadge" class="hud-badge">OTEL</span>
+        <span id="timerBadge" class="hud-badge timer hidden">SÜRE: 60 sn</span>
+      </div>
+      <div class="hud-row">
+        <div class="hp-wrap"><div id="hpFill" class="hp-fill"></div></div>
+        <span id="hpText" class="hud-badge">CAN: 100</span>
+      </div>
+      <div class="hud-row">
+        <span id="goldBadge" class="hud-badge gold">ALTIN: 5</span>
+        <span id="cruxBadge" class="hud-badge crux">HAÇ: 1</span>
+      </div>
+      <div id="invStrip" class="inv-strip"></div>
+    </div>
+
+    <div class="hud-top-right">
+      <button id="shopHudBtn" class="hud-btn shop" type="button">DÜKKAN [B]</button>
+      <button id="micBtn" class="hud-btn off" type="button">MİKROFON KAPALI</button>
+      <button id="deafenBtn" class="hud-btn on" type="button">SESİ KAPAT</button>
+    </div>
+
+    <button id="chatToggleBtn" type="button">SOHBET</button>
+    <div id="chatBox" class="hidden">
+      <div id="chatLog"></div>
+      <form id="chatForm">
+        <input id="chatInput" type="text" maxlength="140" placeholder="Türkçe mesaj yaz..." />
+        <button id="chatSendBtn" type="submit">GÖNDER</button>
+      </form>
+    </div>
+
+    <div id="pcHint">WASD: Hareket · Shift/C: Eğil · Fare: Bak · [E] Aç/Saklan · [F] Haç · [L] Fener · [B] Dükkan · [T] Sohbet · [M] Mik</div>
+
+    <div id="joystick" class="hidden"><div id="joyKnob"></div></div>
+    <div id="mobileBtns" class="hidden">
+      <div class="mob-row">
+        <button id="mobLightBtn" class="mob-btn" type="button">FENER</button>
+        <button id="mobCruxBtn" class="mob-btn crux" type="button">HAÇ KULLAN</button>
+      </div>
+      <div class="mob-row">
+        <button id="mobCrouchBtn" class="mob-btn" type="button">EĞİL</button>
+        <button id="mobActBtn" class="mob-btn gold" type="button">AÇ / AL</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- START SCREEN -->
+  <div id="startScreen">
+    <div class="start-card">
+      <div class="start-top">
+        <div>
+          <div class="game-title">KAPILAR 3D</div>
+          <div class="game-sub">Türkçe Birinci Şahıs Çok Oyunculu Korku Oyunu · Her çekmecede %100 Altın Haç!</div>
+        </div>
+        <button id="startShopBtn" class="hud-btn shop" type="button">DÜKKAN (<span id="startGoldText">5</span> Altın)</button>
+      </div>
+
+      <div class="field-grid">
+        <div class="field-box">
+          <label for="playerNameInput">OYUNCU ADIN</label>
+          <input id="playerNameInput" class="input" type="text" maxlength="16" placeholder="Oyuncu_1234" />
+        </div>
+        <div class="field-box">
+          <label for="roomCodeInput">ODA KODU (Katılmak İçin)</label>
+          <input id="roomCodeInput" class="input" type="text" maxlength="8" placeholder="Örn: KPL4X" style="text-transform:uppercase;letter-spacing:0.14em;" />
+        </div>
+      </div>
+
+      <div class="field-box">
+        <label>MOD / KAT SEÇİMİ (Oda kurucusu tüm oyuncularla eşitler)</label>
+        <div id="modeGrid" class="mode-grid"></div>
+      </div>
+
+      <div id="mpStatus" class="mp-status hidden"></div>
+
+      <div class="btn-row">
+        <button id="soloBtn" class="primary-btn" type="button">OYUNU BAŞLAT (TEK OYUNCU)</button>
+        <button id="hostBtn" class="secondary-btn" type="button">ODA OLUŞTUR</button>
+        <button id="joinBtn" class="secondary-btn" type="button">ODAYA KATIL</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SHOP OVERLAY -->
+  <div id="shopOverlay" class="overlay hidden">
+    <div class="modal">
+      <div class="modal-head">
+        <div>
+          <h2>Jeff'in Dükkanı (DÜKKAN)</h2>
+          <div style="font-size:12px;color:#f5c65c;font-weight:800;">Bakiye: <span id="shopGoldText">0</span> Altın</div>
+        </div>
+        <button id="shopCloseBtn" class="hud-btn" type="button">KAPAT</button>
+      </div>
+      <div id="shopGrid" class="shop-grid"></div>
+    </div>
+  </div>
+
+  <!-- GAME OVER OVERLAY -->
+  <div id="gameOverOverlay" class="overlay hidden">
+    <div class="modal gameover-card">
+      <div class="gameover-title">ELENDİN!</div>
+      <p id="deathReason" style="font-size:14px;color:#e2e8f0;"></p>
+      <div class="hud-badge gold" style="font-size:14px;padding:7px 16px;">Mevcut Altın: <span id="overGoldText">0</span></div>
+      <div style="display:flex;flex-direction:column;gap:10px;width:100%;max-width:340px;">
+        <button id="reviveBtn" class="primary-btn" type="button">YENİDEN CANLAN (10 ALTIN)</button>
+        <button id="restartBtn" class="secondary-btn" type="button">TEKRAR OYNA</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+    /* ================================================================
+       1. GAME MODES & STRICT MODE-LOCKED MONSTERS
+       ================================================================ */
+    const MODES = [
+      {
+        id: 'hotel',
+        label: 'OTEL',
+        sub: 'THE HOTEL · Klasik ahşap koridorlar',
+        prefix: '',
+        bg: 0x160f0c,
+        fogDensity: 0.042,
+        wall: '#5a3d2b',
+        floor: '#4e1f24',
+        ceil: '#2a1d17',
+        trim: '#8b6240',
+        lightColor: 0xffc680,
+        ambientColor: 0x4b3b34,
+        hemiTop: 0xffdca8,
+        hemiBot: 0x2a1a14,
+        outdoor: false,
+        entities: ['Rush', 'Ambush', 'Screech', 'Eyes', 'Seek', 'Figure', 'Halt', 'Dupe', 'Hide', 'Jack', 'Timothy', 'Glitch']
+      },
+      {
+        id: 'mines',
+        label: 'MADENLER',
+        sub: 'THE MINES · Grumble & raylı tüneller',
+        prefix: 'M-',
+        bg: 0x0b0e12,
+        fogDensity: 0.052,
+        wall: '#3a3f46',
+        floor: '#2d2b28',
+        ceil: '#1e2124',
+        trim: '#6e5233',
+        lightColor: 0xffb35c,
+        ambientColor: 0x262d36,
+        hemiTop: 0x8ea0b5,
+        hemiBot: 0x1a1510,
+        outdoor: false,
+        entities: ['Grumble', 'Giggle', 'Gloombats', 'Queen Grumble', 'Seek (Maden Arabası)']
+      },
+      {
+        id: 'rooms',
+        label: 'ODALAR',
+        sub: 'THE ROOMS · A-001 steril ofisler',
+        prefix: 'A-',
+        bg: 0x1f2428,
+        fogDensity: 0.025,
+        wall: '#9aa3ab',
+        floor: '#6b7278',
+        ceil: '#c4cdd4',
+        trim: '#4f575f',
+        lightColor: 0xf4f9ff,
+        ambientColor: 0x8c97a0,
+        hemiTop: 0xffffff,
+        hemiBot: 0x4e5459,
+        outdoor: false,
+        entities: ['A-60', 'A-90', 'A-120']
+      },
+      {
+        id: 'backdoor',
+        label: 'ARKA KAPI',
+        sub: 'THE BACKDOOR · Geri sayım & zaman kolları',
+        prefix: 'B-',
+        bg: 0x07101f,
+        fogDensity: 0.044,
+        wall: '#20324a',
+        floor: '#172233',
+        ceil: '#0f1726',
+        trim: '#426a99',
+        lightColor: 0x67b8ff,
+        ambientColor: 0x1f3654,
+        hemiTop: 0x6ca9e8,
+        hemiBot: 0x0c1420,
+        outdoor: false,
+        hasTimer: true,
+        entities: ['Blitz', 'Lookman', 'Haste']
+      },
+      {
+        id: 'outdoors',
+        label: 'DIŞ MEKAN',
+        sub: 'THE OUTDOORS · Sisli ay ışıklı bahçe',
+        prefix: 'D-',
+        bg: 0x0c1824,
+        fogDensity: 0.036,
+        wall: '#1d3625',
+        floor: '#2b3a2e',
+        ceil: '#0c1824',
+        trim: '#565c63',
+        lightColor: 0xb7d5ff,
+        ambientColor: 0x2f4354,
+        hemiTop: 0x9ec5f0,
+        hemiBot: 0x1d2b1f,
+        outdoor: true,
+        entities: ['Sis Takipçisi', 'Eyes (Dış Mekan)', 'Rush (Rüzgar)', 'Gizli Tuzak']
+      },
+      {
+        id: 'castle',
+        label: 'KALE',
+        sub: 'THE CASTLE · Meşaleli gotik taş salonlar',
+        prefix: 'K-',
+        bg: 0x130e16,
+        fogDensity: 0.038,
+        wall: '#48454d',
+        floor: '#323036',
+        ceil: '#26232b',
+        trim: '#7d2028',
+        lightColor: 0xffa654,
+        ambientColor: 0x3b3342,
+        hemiTop: 0xf7b874,
+        hemiBot: 0x221b26,
+        outdoor: false,
+        entities: ['Zırhlı Figure', 'Hayalet Halt', 'Gölge Şövalye', 'Dupe (Taş Kapı)']
+      },
+      {
+        id: 'archives',
+        label: 'ARŞİVLER',
+        sub: 'THE ARCHIVES · Sessiz kütüphane koridorları',
+        prefix: 'R-',
+        bg: 0x0c1510,
+        fogDensity: 0.044,
+        wall: '#3c2e22',
+        floor: '#29221c',
+        ceil: '#1d1915',
+        trim: '#2e6e4e',
+        lightColor: 0x6fe8a6,
+        ambientColor: 0x263b2f,
+        hemiTop: 0x8ce8b6,
+        hemiBot: 0x1a1510,
+        outdoor: false,
+        entities: ['Kütüphane Figure', 'Fısıldayan Screech', 'Uçan Kitap']
+      },
+      {
+        id: 'superhard',
+        label: 'SÜPER ZOR MOD',
+        sub: 'Kaos, Jeff, Greed ve mayınlar!',
+        prefix: 'X-',
+        bg: 0x1c081a,
+        fogDensity: 0.039,
+        wall: '#4d1f47',
+        floor: '#2b1329',
+        ceil: '#1c0b1a',
+        trim: '#ff52d9',
+        lightColor: 0xff80e5,
+        ambientColor: 0x52214b,
+        hemiTop: 0xffa8ed,
+        hemiBot: 0x210a1f,
+        outdoor: false,
+        chaos: true,
+        entities: ['Jeff the Killer', 'Greed', 'Subspace Tripmine', 'Kutsal El Bombası', 'Rush', 'Ambush', 'Eyes']
+      }
+    ];
+
+    const SHOP_ITEMS = [
+      { id: 'flashlight', name: 'El Feneri', price: 8, desc: 'Karanlık koridorlar için güçlü ışık huzmesi ([L] ile aç/kapa).' },
+      { id: 'lighter',    name: 'Çakmak',    price: 5, desc: 'Yakın çevreyi sıcak ve sabit bir alevle aydınlatır.' },
+      { id: 'vitamins',   name: 'Vitaminler',price: 6, desc: '10 saniye boyunca yüksek koşu hızı sağlar.' },
+      { id: 'lockpick',   name: 'Maymuncuk', price: 7, desc: 'Kilitli kapıları anahtar aramadan anında açar.' },
+      { id: 'crucifix',   name: 'Ekstra Haç',price: 10, desc: 'Çantana anında +1 Altın Haç ekler.' },
+      { id: 'bandage',    name: 'İlkyardım', price: 6, desc: 'Canını +50 yeniler (maksimum 100).' }
+    ];
+
+    const getMode = (id) => MODES.find(m => m.id === id) || MODES[0];
+
+    /* ================================================================
+       2. STORAGE & PLAYER STATE
+       ================================================================ */
+    const LS_NAME = 'kapilar3d_name_tr';
+    const LS_GOLD = 'kapilar3d_gold_tr';
+
+    function loadName() {
+      try {
+        const v = localStorage.getItem(LS_NAME);
+        if (v && v.trim()) return v.trim().slice(0, 16);
+      } catch (_) {}
+      return 'Oyuncu_' + Math.floor(1000 + Math.random() * 9000);
+    }
+    function saveName(v) {
+      try { localStorage.setItem(LS_NAME, v); } catch (_) {}
+    }
+    function loadGold() {
+      try {
+        const v = Number(localStorage.getItem(LS_GOLD));
+        if (Number.isFinite(v) && v >= 0) return Math.floor(v);
+      } catch (_) {}
+      return 5;
+    }
+    function saveGold(v) {
+      try { localStorage.setItem(LS_GOLD, String(Math.floor(v))); } catch (_) {}
+    }
+
+    const G = {
+      running: false,
+      dead: false,
+      modeId: 'hotel',
+      isHost: true,
+      roomCode: '',
+      myName: loadName(),
+      myPeerId: '',
+      gold: loadGold(),
+      crucifix: 1,
+      health: 100,
+      doorNum: 1,
+      inv: { flashlight: true, lighter: false, lockpick: 0 },
+      flashlightOn: false,
+      crouching: false,
+      hidingIn: null,
+      hideTime: 0,
+      speedBoost: 0,
+      invincible: 0,
+      backdoorTimer: 60,
+      lastDoorOpenAt: 0,
+      hasKey: false,
+      chatOpen: false,
+      shopOpen: false,
+      a90Active: false,
+      a90Timer: 0,
+      lookmanDamageCd: 0,
+      micOn: false,
+      deafened: false,
+      speaking: false,
+      pointerLocked: false,
+      isTouch: ('ontouchstart' in window) || navigator.maxTouchPoints > 0 || window.matchMedia('(pointer: coarse)').matches
+    };
+
+    /* ================================================================
+       3. WEB AUDIO ENGINE (Master GainNode for SESİ KAPAT)
+       ================================================================ */
+    const AudioSys = {
+      ctx: null,
+      master: null,
+      muted: false,
+      ensure() {
+        if (!this.ctx) {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          if (!Ctx) return null;
+          this.ctx = new Ctx();
+          this.master = this.ctx.createGain();
+          this.master.gain.value = this.muted ? 0 : 0.7;
+          this.master.connect(this.ctx.destination);
+        }
+        if (this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
+        return this.ctx;
+      },
+      setMuted(m) {
+        this.muted = m;
+        if (this.master && this.ctx) {
+          this.master.gain.setValueAtTime(m ? 0 : 0.7, this.ctx.currentTime);
+        }
+      },
+      tone(f, dur, type = 'sine', vol = 0.14, endF = null, delay = 0) {
+        const ctx = this.ensure();
+        if (!ctx || this.muted) return;
+        const t = ctx.currentTime + delay;
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.type = type;
+        o.frequency.setValueAtTime(f, t);
+        if (endF !== null) o.frequency.exponentialRampToValueAtTime(Math.max(20, endF), t + dur);
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(vol, t + 0.012);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        o.connect(g);
+        g.connect(this.master);
+        o.start(t);
+        o.stop(t + dur + 0.03);
+      },
+      drawer() { this.tone(220, 0.12, 'triangle', 0.14, 150); this.tone(320, 0.09, 'sine', 0.08, 410, 0.07); },
+      crucifixPickup() { this.tone(587, 0.18, 'triangle', 0.16, null, 0); this.tone(880, 0.3, 'sine', 0.18, null, 0.08); this.tone(1174, 0.36, 'triangle', 0.14, null, 0.16); },
+      coin() { this.tone(988, 0.09, 'sine', 0.12, 1318); },
+      door() { this.tone(130, 0.18, 'triangle', 0.18, 72); },
+      shopBuy() { this.tone(523, 0.1, 'triangle', 0.14); this.tone(784, 0.2, 'triangle', 0.16, null, 0.08); },
+      revive() { [440, 554, 659, 880].forEach((f, i) => this.tone(f, 0.28, 'triangle', 0.18, null, i * 0.09)); },
+      flicker() { this.tone(180, 0.06, 'sawtooth', 0.08, 95); },
+      rush() { this.tone(95, 0.55, 'sawtooth', 0.24, 38); this.tone(160, 0.48, 'square', 0.08, 52, 0.06); },
+      grumble() { this.tone(140, 0.18, 'sawtooth', 0.18, 90); this.tone(180, 0.18, 'sawtooth', 0.18, 100, 0.18); this.tone(120, 0.24, 'sawtooth', 0.2, 65, 0.36); },
+      a90() { this.tone(920, 0.14, 'square', 0.22); this.tone(1120, 0.18, 'square', 0.22, null, 0.14); },
+      blitz() { this.tone(680, 0.35, 'sawtooth', 0.2, 130); },
+      banish() { this.tone(420, 0.18, 'triangle', 0.22, 980); this.tone(240, 0.65, 'sawtooth', 0.16, 60, 0.12); this.tone(1046, 0.55, 'sine', 0.18, 1396, 0.16); },
+      hurt() { this.tone(180, 0.22, 'sawtooth', 0.24, 62); },
+      chat() { this.tone(680, 0.05, 'sine', 0.08, 860); },
+      click() { this.tone(520, 0.045, 'triangle', 0.1, 340); }
+    };
+
+    /* ================================================================
+       4. THREE.JS SCENE, SOFTWARE-WEBGL GUARD & PROCEDURAL TEXTURES
+       ================================================================ */
+    const isSoftwareGl = (() => {
+      try {
+        const probe = document.createElement('canvas');
+        const gl = probe.getContext('webgl2') || probe.getContext('webgl');
+        if (!gl) return true;
+        const ext = gl.getExtension('WEBGL_debug_renderer_info');
+        const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
+        const gpu = String(gl.getParameter(param));
+        gl.getExtension('WEBGL_lose_context')?.loseContext();
+        return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+      } catch (_) {
+        return true;
+      }
+    })();
+
+    const mount = document.getElementById('canvasMount');
+    const renderer = new THREE.WebGLRenderer({
+      antialias: !isSoftwareGl,
+      powerPreference: 'high-performance'
+    });
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+    renderer.shadowMap.enabled = !isSoftwareGl;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    mount.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x160f0c);
+    scene.fog = new THREE.FogExp2(0x160f0c, 0.042);
+
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    pmrem.dispose();
+
+    const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 140);
+    camera.rotation.order = 'YXZ';
+
+    const hemiLight = new THREE.HemisphereLight(0xffdca8, 0x2a1a14, 0.65);
+    scene.add(hemiLight);
+    const ambientLight = new THREE.AmbientLight(0x4b3b34, 0.35);
+    scene.add(ambientLight);
+
+    // Player flashlight & lighter
+    const flashSpot = new THREE.SpotLight(0xfff4d6, 0, 26, Math.PI / 5.2, 0.5, 1.3);
+    flashSpot.position.set(0.25, -0.15, 0);
+    flashSpot.target.position.set(0, -0.1, -6);
+    camera.add(flashSpot);
+    camera.add(flashSpot.target);
+
+    const lighterLight = new THREE.PointLight(0xff9c38, 0, 9, 1.8);
+    lighterLight.position.set(-0.25, -0.2, -0.4);
+    camera.add(lighterLight);
+
+    // Held viewmodel Crucifix (gold glowing composite)
+    const viewCrux = new THREE.Group();
+    const goldMat = new THREE.MeshStandardMaterial({
+      color: 0xffd15c,
+      emissive: 0x7c5008,
+      emissiveIntensity: 0.65,
+      metalness: 0.88,
+      roughness: 0.22
+    });
+    const cBarV = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.34, 0.04), goldMat);
+    const cBarH = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.06, 0.04), goldMat);
+    cBarH.position.y = 0.07;
+    const cGem = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.042, 0),
+      new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 1.6, roughness: 0.15, metalness: 0.2 })
+    );
+    cGem.position.set(0, 0.07, 0.025);
+    viewCrux.add(cBarV, cBarH, cGem);
+    viewCrux.position.set(0.42, -0.34, -0.68);
+    camera.add(viewCrux);
+    scene.add(camera);
+
+    // Procedural Canvas Texture factory
+    const maxAniso = renderer.capabilities.getMaxAnisotropy();
+    function makePatternTex(baseHex, accentHex, kind) {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 256;
+      const g = c.getContext('2d');
+      g.fillStyle = baseHex;
+      g.fillRect(0, 0, 256, 256);
+
+      if (kind === 'wood') {
+        g.fillStyle = 'rgba(0,0,0,0.16)';
+        for (let i = 0; i < 256; i += 24) g.fillRect(0, i, 256, 2);
+        g.fillStyle = 'rgba(255,255,255,0.05)';
+        for (let i = 6; i < 256; i += 32) g.fillRect(0, i, 256, 4);
+      } else if (kind === 'carpet') {
+        g.strokeStyle = 'rgba(245,198,92,0.16)';
+        g.lineWidth = 4;
+        for (let y = 0; y < 256; y += 64) {
+          for (let x = 0; x < 256; x += 64) {
+            g.strokeRect(x + 8, y + 8, 48, 48);
+          }
+        }
+      } else if (kind === 'stone') {
+        g.strokeStyle = 'rgba(0,0,0,0.34)';
+        g.lineWidth = 3;
+        for (let y = 0; y < 256; y += 42) {
+          const off = (Math.floor(y / 42) % 2) * 32;
+          for (let x = -32; x < 288; x += 64) {
+            g.strokeRect(x + off, y, 64, 42);
+            g.fillStyle = `rgba(255,255,255,${(Math.random() * 0.05).toFixed(3)})`;
+            g.fillRect(x + off + 2, y + 2, 60, 38);
+          }
+        }
+      } else if (kind === 'tile') {
+        g.strokeStyle = 'rgba(0,0,0,0.14)';
+        g.lineWidth = 2;
+        for (let i = 0; i < 256; i += 64) {
+          g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 256); g.stroke();
+          g.beginPath(); g.moveTo(0, i); g.lineTo(256, i); g.stroke();
+        }
+      } else {
+        // Organic mottled grass/stone
+        for (let i = 0; i < 160; i++) {
+          g.fillStyle = i % 2 === 0 ? accentHex : 'rgba(0,0,0,0.18)';
+          g.fillRect(Math.random() * 256, Math.random() * 256, 8 + Math.random() * 14, 6 + Math.random() * 12);
+        }
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(2, 2);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = maxAniso;
+      return tex;
+    }
+
+    function makeSignTex(text, bg = '#2b1d12', fg = '#f5c65c') {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 96;
+      const g = c.getContext('2d');
+      g.fillStyle = bg;
+      g.fillRect(0, 0, 256, 96);
+      g.strokeStyle = fg;
+      g.lineWidth = 6;
+      g.strokeRect(6, 6, 244, 84);
+      g.fillStyle = fg;
+      g.font = 'bold 46px system-ui, sans-serif';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText(text, 128, 50);
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = maxAniso;
+      return tex;
+    }
+
+    /* ================================================================
+       5. ROOMS, DOORS, DRAWERS (100% CRUCIFIX DROP) & CLOSETS
+       ================================================================ */
+    const ROOM_W = 11.5;
+    const ROOM_H = 5.4;
+    const ROOM_LEN = 18;
+    const MAX_ROOMS_AHEAD = 4;
+
+    const roomsGroup = new THREE.Group();
+    scene.add(roomsGroup);
+    const entitiesGroup = new THREE.Group();
+    scene.add(entitiesGroup);
+    const fxGroup = new THREE.Group();
+    scene.add(fxGroup);
+    const remoteGroup = new THREE.Group();
+    scene.add(remoteGroup);
+
+    const activeRooms = new Map(); // index -> { group, interactables: [], lights: [], doorMesh, locked, doorOpen }
+    const openedDrawerIds = new Set();
+    const openedDoorNums = new Set();
+    const activeEntities = []; // { id, name, group, speed, z, x, y, hp, dir, bounce, type, createdAt }
+    const activeParticles = [];
+
+    const playerPos = new THREE.Vector3(0, 1.65, -ROOM_LEN + 6.5);
+    let yaw = 0;
+    let pitch = 0;
+    let cruxRaiseTimer = 0;
+    let hurtFlashTimer = 0;
+    let banishFlashTimer = 0;
+    let bobTime = 0;
+
+    function applyModeEnvironment(modeId) {
+      const m = getMode(modeId);
+      scene.background.setHex(m.bg);
+      scene.fog.color.setHex(m.bg);
+      scene.fog.density = m.fogDensity;
+      hemiLight.color.setHex(m.hemiTop);
+      hemiLight.groundColor.setHex(m.hemiBot);
+      ambientLight.color.setHex(m.ambientColor);
+      document.getElementById('modeBadge').textContent = m.label;
+      document.getElementById('timerBadge').classList.toggle('hidden', !m.hasTimer);
+    }
+
+    function disposeGroup(group) {
+      group.traverse(obj => {
+        if (obj.geometry) obj.geometry.dispose();
+        if (obj.material) {
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          mats.forEach(mt => {
+            if (mt.map) mt.map.dispose();
+            mt.dispose();
+          });
+        }
+      });
+    }
+
+    function clearWorld() {
+      activeRooms.forEach(r => {
+        disposeGroup(r.group);
+        roomsGroup.remove(r.group);
+      });
+      activeRooms.clear();
+      activeEntities.forEach(e => {
+        disposeGroup(e.group);
+        entitiesGroup.remove(e.group);
+      });
+      activeEntities.length = 0;
+      activeParticles.forEach(p => {
+        fxGroup.remove(p.mesh);
+      });
+      activeParticles.length = 0;
+      openedDrawerIds.clear();
+      openedDoorNums.clear();
+    }
+
+    function createCrucifixPickupMesh() {
+      const grp = new THREE.Group();
+      const mat = new THREE.MeshStandardMaterial({
+        color: 0xffd54f, emissive: 0xd97706, emissiveIntensity: 1.1, metalness: 0.9, roughness: 0.18
+      });
+      const v = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.56, 0.08), mat);
+      const h = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.12, 0.08), mat);
+      h.position.y = 0.11;
+      const halo = new THREE.Mesh(
+        new THREE.TorusGeometry(0.28, 0.025, 8, 24),
+        new THREE.MeshBasicMaterial({ color: 0xffe082, transparent: true, opacity: 0.85 })
+      );
+      halo.position.y = 0.08;
+      grp.add(v, h, halo);
+      return grp;
+    }
+
+    function buildRoom(idx) {
+      if (activeRooms.has(idx)) return activeRooms.get(idx);
+      const m = getMode(G.modeId);
+      const zCenter = -idx * ROOM_LEN;
+      const zFront = zCenter - ROOM_LEN / 2;
+      const g = new THREE.Group();
+      const interactables = [];
+      const lights = [];
+
+      const floorTex = makePatternTex(m.floor, 'rgba(255,255,255,0.06)',
+        m.id === 'hotel' || m.id === 'superhard' ? 'carpet' : (m.id === 'rooms' ? 'tile' : (m.id === 'outdoors' ? 'grass' : 'stone')));
+      const wallTex = makePatternTex(m.wall, 'rgba(0,0,0,0.08)',
+        m.id === 'hotel' || m.id === 'archives' ? 'wood' : (m.id === 'rooms' ? 'tile' : 'stone'));
+
+      const floorMat = new THREE.MeshStandardMaterial({ map: floorTex, roughness: m.id === 'rooms' ? 0.42 : 0.86, metalness: 0.08 });
+      const wallMat = new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.82, metalness: 0.06 });
+      const trimMat = new THREE.MeshStandardMaterial({ color: m.trim, roughness: 0.55, metalness: 0.25 });
+
+      // Floor (extended wider for Outdoor mode to avoid floating void edges)
+      const fw = m.outdoor ? 68 : ROOM_W;
+      const floor = new THREE.Mesh(new THREE.PlaneGeometry(fw, ROOM_LEN + 0.1), floorMat);
+      floor.rotation.x = -Math.PI / 2;
+      floor.position.set(0, 0, zCenter);
+      floor.receiveShadow = !isSoftwareGl;
+      g.add(floor);
+
+      if (m.outdoor) {
+        // Stone path + hedges + moonlit trees framing courtyard
+        const path = new THREE.Mesh(
+          new THREE.PlaneGeometry(3.8, ROOM_LEN),
+          new THREE.MeshStandardMaterial({ color: 0x565c63, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -1 })
+        );
+        path.rotation.x = -Math.PI / 2;
+        path.position.set(0, 0.02, zCenter);
+        g.add(path);
+
+        for (const side of [-1, 1]) {
+          const hedge = new THREE.Mesh(new THREE.BoxGeometry(1.8, 2.7, ROOM_LEN), wallMat);
+          hedge.position.set(side * (ROOM_W / 2 + 0.8), 1.35, zCenter);
+          g.add(hedge);
+          for (let k = -1; k <= 1; k += 1) {
+            const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.34, 3.6, 7), new THREE.MeshStandardMaterial({ color: 0x3b2a1e, roughness: 0.95 }));
+            trunk.position.set(side * (ROOM_W / 2 + 3.2), 1.8, zCenter + k * 5.2);
+            const crown = new THREE.Mesh(new THREE.ConeGeometry(1.9, 4.2, 7), new THREE.MeshStandardMaterial({ color: 0x163022, roughness: 0.92 }));
+            crown.position.set(side * (ROOM_W / 2 + 3.2), 4.8, zCenter + k * 5.2);
+            g.add(trunk, crown);
+          }
+        }
+      } else {
+        // Ceiling + Left/Right walls
+        const ceil = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W, ROOM_LEN), new THREE.MeshStandardMaterial({ color: m.ceil, roughness: 0.9 }));
+        ceil.rotation.x = Math.PI / 2;
+        ceil.position.set(0, ROOM_H, zCenter);
+        g.add(ceil);
+
+        for (const side of [-1, 1]) {
+          const wMesh = new THREE.Mesh(new THREE.BoxGeometry(0.4, ROOM_H, ROOM_LEN), wallMat);
+          wMesh.position.set(side * (ROOM_W / 2), ROOM_H / 2, zCenter);
+          g.add(wMesh);
+
+          const baseBoard = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.35, ROOM_LEN), trimMat);
+          baseBoard.position.set(side * (ROOM_W / 2 - 0.1), 0.175, zCenter);
+          g.add(baseBoard);
+        }
+      }
+
+      // Mode-specific decorative props
+      if (m.id === 'mines') {
+        // Support beams + minecart rails
+        for (let zOff = -6; zOff <= 6; zOff += 6) {
+          for (const side of [-1, 1]) {
+            const post = new THREE.Mesh(new THREE.BoxGeometry(0.35, ROOM_H, 0.35), trimMat);
+            post.position.set(side * (ROOM_W / 2 - 0.45), ROOM_H / 2, zCenter + zOff);
+            g.add(post);
+          }
+          const beam = new THREE.Mesh(new THREE.BoxGeometry(ROOM_W - 0.4, 0.38, 0.38), trimMat);
+          beam.position.set(0, ROOM_H - 0.25, zCenter + zOff);
+          g.add(beam);
+        }
+        for (const rx of [-0.75, 0.75]) {
+          const rail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.1, ROOM_LEN), new THREE.MeshStandardMaterial({ color: 0x9ca3af, metalness: 0.85, roughness: 0.3 }));
+          rail.position.set(rx, 0.05, zCenter);
+          g.add(rail);
+        }
+      } else if (m.id === 'archives') {
+        for (const side of [-1, 1]) {
+          const shelf = new THREE.Mesh(new THREE.BoxGeometry(0.95, 4.2, 4.2), trimMat);
+          shelf.position.set(side * (ROOM_W / 2 - 0.9), 2.1, zCenter - 2.5);
+          g.add(shelf);
+          const books = new THREE.Mesh(new THREE.BoxGeometry(1.02, 3.3, 3.6), new THREE.MeshStandardMaterial({ color: 0x7c2d12, roughness: 0.9 }));
+          books.position.set(side * (ROOM_W / 2 - 0.9), 2.1, zCenter - 2.5);
+          g.add(books);
+        }
+      } else if (m.id === 'castle') {
+        for (const side of [-1, 1]) {
+          const banner = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.4, 1.0), new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.8 }));
+          banner.position.set(side * (ROOM_W / 2 - 0.3), 3.1, zCenter);
+          g.add(banner);
+        }
+      }
+
+      // Front wall split around doorway
+      const doorW = 2.6;
+      const sideW = (ROOM_W - doorW) / 2;
+      const fwL = new THREE.Mesh(new THREE.BoxGeometry(sideW, ROOM_H, 0.4), wallMat);
+      fwL.position.set(-(doorW / 2 + sideW / 2), ROOM_H / 2, zFront);
+      const fwR = new THREE.Mesh(new THREE.BoxGeometry(sideW, ROOM_H, 0.4), wallMat);
+      fwR.position.set(doorW / 2 + sideW / 2, ROOM_H / 2, zFront);
+      const fwTop = new THREE.Mesh(new THREE.BoxGeometry(doorW, ROOM_H - 3.4, 0.4), wallMat);
+      fwTop.position.set(0, 3.4 + (ROOM_H - 3.4) / 2, zFront);
+      g.add(fwL, fwR, fwTop);
+
+      // Solid back wall on Room 1 so player never sees void behind spawn
+      if (idx === 1) {
+        const bw = new THREE.Mesh(new THREE.BoxGeometry(ROOM_W, ROOM_H, 0.45), wallMat);
+        bw.position.set(0, ROOM_H / 2, zCenter + ROOM_LEN / 2);
+        g.add(bw);
+      }
+
+      // Door Number Sign
+      const labelNum = `${m.prefix}${String(idx).padStart(m.prefix ? 3 : 4, '0')}`;
+      const signTex = makeSignTex(labelNum, m.id === 'rooms' ? '#dbeafe' : '#261910', m.id === 'rooms' ? '#1e293b' : '#f5c65c');
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.52), new THREE.MeshBasicMaterial({ map: signTex }));
+      sign.position.set(0, 3.85, zFront + 0.24);
+      g.add(sign);
+
+      // Real Door
+      const locked = idx > 1 && Math.random() < 0.28;
+      const doorPivot = new THREE.Group();
+      doorPivot.position.set(-doorW / 2, 0, zFront);
+      const doorMat = new THREE.MeshStandardMaterial({
+        color: locked ? 0x6b2121 : (m.id === 'rooms' ? 0x475569 : 0x5c3820),
+        roughness: 0.65,
+        metalness: m.id === 'rooms' ? 0.5 : 0.1
+      });
+      const doorLeaf = new THREE.Mesh(new THREE.BoxGeometry(doorW, 3.35, 0.18), doorMat);
+      doorLeaf.position.set(doorW / 2, 1.675, 0);
+      const knob = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 10), goldMat);
+      knob.position.set(doorW - 0.35, 1.45, 0.14);
+      doorPivot.add(doorLeaf, knob);
+      g.add(doorPivot);
+
+      const isDoorAlreadyOpen = openedDoorNums.has(idx);
+      if (isDoorAlreadyOpen) doorPivot.rotation.y = -Math.PI * 0.58;
+
+      const doorData = {
+        kind: 'door',
+        id: `door_${idx}`,
+        roomIdx: idx,
+        mesh: doorPivot,
+        pos: new THREE.Vector3(0, 1.5, zFront + 0.3),
+        locked,
+        open: isDoorAlreadyOpen,
+        prompt: locked ? '[E] Kilitli Kapı (Anahtar/Maymuncuk)' : '[E] Kapıyı Aç'
+      };
+      interactables.push(doorData);
+
+      // Room Key if locked
+      if (locked && !isDoorAlreadyOpen) {
+        const keyGrp = new THREE.Group();
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.03, 8, 16), goldMat);
+        const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.24, 0.04), goldMat);
+        shaft.position.y = -0.18;
+        keyGrp.add(ring, shaft);
+        keyGrp.position.set(idx % 2 === 0 ? -3.4 : 3.4, 1.15, zCenter + 1.5);
+        g.add(keyGrp);
+        interactables.push({
+          kind: 'key',
+          id: `key_${idx}`,
+          roomIdx: idx,
+          mesh: keyGrp,
+          pos: keyGrp.position.clone(),
+          taken: false,
+          prompt: '[E] Anahtarı Al'
+        });
+      }
+
+      // Drawers (100% CRUCIFIX DROP GUARANTEE!)
+      const drawerCount = 2;
+      for (let d = 0; d < drawerCount; d++) {
+        const side = d === 0 ? -1 : 1;
+        const dz = zCenter + (d === 0 ? 3.2 : -1.2);
+        const dx = side * (ROOM_W / 2 - 0.85);
+        const drawerId = `drawer_${idx}_${d}`;
+        const cabinet = new THREE.Group();
+        cabinet.position.set(dx, 0, dz);
+
+        const body = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.2, 1.55), new THREE.MeshStandardMaterial({ color: m.id === 'rooms' ? 0x64748b : 0x4a2f1d, roughness: 0.72 }));
+        body.position.y = 0.6;
+        const pull = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.09, 0.48), goldMat);
+        pull.position.set(side < 0 ? 0.6 : -0.6, 0.85, 0);
+        const topCrux = createCrucifixPickupMesh();
+        topCrux.scale.setScalar(0.8);
+        topCrux.position.set(0, 1.55, 0);
+        topCrux.visible = false;
+        cabinet.add(body, pull, topCrux);
+        g.add(cabinet);
+
+        interactables.push({
+          kind: 'drawer',
+          id: drawerId,
+          roomIdx: idx,
+          mesh: cabinet,
+          cruxMesh: topCrux,
+          pullMesh: pull,
+          pos: new THREE.Vector3(dx, 1.0, dz),
+          opened: openedDrawerIds.has(drawerId),
+          prompt: '[E] Aç / Al (Haç)'
+        });
+      }
+
+      // Hiding Closet (Dolap)
+      const cSide = idx % 2 === 0 ? 1 : -1;
+      const closetX = cSide * (ROOM_W / 2 - 0.95);
+      const closetZ = zCenter + 4.4;
+      const closet = new THREE.Group();
+      closet.position.set(closetX, 0, closetZ);
+      const cBody = new THREE.Mesh(new THREE.BoxGeometry(1.35, 3.1, 1.9), new THREE.MeshStandardMaterial({ color: m.id === 'rooms' ? 0x475569 : 0x3b2416, roughness: 0.75 }));
+      cBody.position.y = 1.55;
+      const cVent = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.55, 1.3), new THREE.MeshStandardMaterial({ color: 0x0c0a0a }));
+      cVent.position.set(cSide < 0 ? 0.66 : -0.66, 2.05, 0);
+      closet.add(cBody, cVent);
+      g.add(closet);
+
+      interactables.push({
+        kind: 'closet',
+        id: `closet_${idx}`,
+        roomIdx: idx,
+        mesh: closet,
+        pos: new THREE.Vector3(closetX, 1.5, closetZ),
+        prompt: '[E] Saklan'
+      });
+
+      // Backdoor Time Lever
+      if (m.hasTimer) {
+        const leverGrp = new THREE.Group();
+        leverGrp.position.set(idx % 2 === 0 ? -3.8 : 3.8, 0, zCenter - 4.2);
+        const stand = new THREE.Mesh(new THREE.BoxGeometry(0.4, 1.4, 0.4), new THREE.MeshStandardMaterial({ color: 0x1e3a5f, metalness: 0.5, roughness: 0.4 }));
+        stand.position.y = 0.7;
+        const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.85, 8), new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 1.2 }));
+        arm.position.set(0, 1.55, 0.15);
+        arm.rotation.x = 0.5;
+        leverGrp.add(stand, arm);
+        g.add(leverGrp);
+        interactables.push({
+          kind: 'lever',
+          id: `lever_${idx}`,
+          roomIdx: idx,
+          mesh: leverGrp,
+          arm,
+          used: false,
+          pos: leverGrp.position.clone().add(new THREE.Vector3(0, 1.2, 0)),
+          prompt: '[E] Zaman Kolu (+25 sn)'
+        });
+      }
+
+      // Super Hard Mode: Subspace Tripmine & Holy Hand Grenade
+      if (m.chaos && idx > 1) {
+        if (Math.random() < 0.65) {
+          const mine = new THREE.Mesh(
+            new THREE.BoxGeometry(0.7, 0.25, 0.7),
+            new THREE.MeshStandardMaterial({ color: 0xff2ec4, emissive: 0xd946ef, emissiveIntensity: 1.6, roughness: 0.2 })
+          );
+          mine.position.set((Math.random() - 0.5) * 5.2, 0.13, zCenter + (Math.random() - 0.5) * 8);
+          g.add(mine);
+          interactables.push({
+            kind: 'mine',
+            id: `mine_${idx}`,
+            mesh: mine,
+            pos: mine.position.clone(),
+            triggered: false
+          });
+        }
+        if (Math.random() < 0.5) {
+          const hhg = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 12), goldMat);
+          hhg.position.set((Math.random() - 0.5) * 4.5, 0.9, zCenter - 2);
+          g.add(hhg);
+          interactables.push({
+            kind: 'hhg',
+            id: `hhg_${idx}`,
+            mesh: hhg,
+            pos: hhg.position.clone(),
+            taken: false,
+            prompt: '[E] Kutsal El Bombası (+15 Altın)'
+          });
+        }
+      }
+
+      // Dupe decoy door in Hotel / Castle
+      if ((m.id === 'hotel' || m.id === 'castle') && idx > 2 && Math.random() < 0.35) {
+        const decoy = new THREE.Mesh(
+          new THREE.BoxGeometry(2.2, 3.2, 0.24),
+          new THREE.MeshStandardMaterial({ color: m.id === 'castle' ? 0x3b3840 : 0x5c3820, roughness: 0.7 })
+        );
+        decoy.position.set(cSide * (ROOM_W / 2 - 0.25), 1.6, zCenter - 4.8);
+        decoy.rotation.y = cSide * Math.PI / 2;
+        g.add(decoy);
+        interactables.push({
+          kind: 'dupe',
+          id: `dupe_${idx}`,
+          mesh: decoy,
+          pos: decoy.position.clone(),
+          used: false,
+          prompt: '[E] Kapıyı Aç'
+        });
+      }
+
+      // Room Lights
+      const lColor = m.lightColor;
+      const pLight = new THREE.PointLight(lColor, m.id === 'rooms' ? 48 : 30, 22, 1.5);
+      pLight.position.set(0, m.outdoor ? 4.4 : ROOM_H - 0.7, zCenter);
+      g.add(pLight);
+      lights.push(pLight);
+
+      const fixture = new THREE.Mesh(
+        m.id === 'rooms' ? new THREE.BoxGeometry(2.8, 0.14, 0.65) : new THREE.SphereGeometry(0.24, 10, 10),
+        new THREE.MeshBasicMaterial({ color: lColor })
+      );
+      fixture.position.copy(pLight.position);
+      g.add(fixture);
+
+      roomsGroup.add(g);
+      const roomObj = { idx, zCenter, zFront, group: g, interactables, lights, doorData };
+      activeRooms.set(idx, roomObj);
+      return roomObj;
+    }
+
+    function ensureRoomsWindow() {
+      const cur = Math.max(1, G.doorNum);
+      for (let i = cur - 1; i <= cur + MAX_ROOMS_AHEAD; i++) {
+        if (i >= 1) buildRoom(i);
+      }
+      for (const [idx, r] of activeRooms.entries()) {
+        if (idx < cur - 2) {
+          disposeGroup(r.group);
+          roomsGroup.remove(r.group);
+          activeRooms.delete(idx);
+        }
+      }
+    }
+
+    /* ================================================================
+       6. COMPOSITE 3D MONSTER MODELS & STRICT MODE-LOCKED SPAWNER
+       ================================================================ */
+    function buildMonsterMesh(name, modeId) {
+      const g = new THREE.Group();
+      let primaryColor = 0xf43f5e;
+      let emissiveColor = 0x9f1239;
+      let scale = 1.0;
+
+      if (name.includes('Grumble')) { primaryColor = 0xe5e7eb; emissiveColor = 0xd97706; scale = name.includes('Queen') ? 1.85 : 1.45; }
+      else if (name.includes('Rush') || name.includes('Blitz')) { primaryColor = 0x1e293b; emissiveColor = name.includes('Blitz') ? 0x38bdf8 : 0x94a3b8; scale = 1.15; }
+      else if (name.includes('Ambush') || name.includes('A-120')) { primaryColor = 0x86efac; emissiveColor = 0x10b981; scale = 1.15; }
+      else if (name.includes('Eyes') || name.includes('Lookman')) { primaryColor = 0x6366f1; emissiveColor = 0xa855f7; scale = 1.0; }
+      else if (name.includes('Seek')) { primaryColor = 0x09090b; emissiveColor = 0xef4444; scale = 1.2; }
+      else if (name.includes('Figure') || name.includes('Knight') || name.includes('Şövalye')) { primaryColor = 0x7c2d12; emissiveColor = 0xf97316; scale = 1.3; }
+      else if (name.includes('A-60')) { primaryColor = 0xef4444; emissiveColor = 0xff2222; scale = 1.15; }
+      else if (name.includes('Jeff')) { primaryColor = 0xf8fafc; emissiveColor = 0xef4444; scale = 1.1; }
+      else if (name.includes('Haste')) { primaryColor = 0xf59e0b; emissiveColor = 0xdc2626; scale = 1.5; }
+      else if (modeId === 'archives') { primaryColor = 0x10b981; emissiveColor = 0x047857; }
+
+      const body = new THREE.Mesh(
+        new THREE.SphereGeometry(0.95, 16, 16),
+        new THREE.MeshStandardMaterial({ color: primaryColor, emissive: emissiveColor, emissiveIntensity: 0.9, roughness: 0.35, metalness: 0.2 })
+      );
+      body.position.y = 1.85;
+      g.add(body);
+
+      const eyeMat = new THREE.MeshBasicMaterial({ color: name.includes('Ambush') ? 0x052e16 : (name.includes('Blitz') ? 0x67e8f9 : 0xffffff) });
+      for (const ex of [-0.36, 0.36]) {
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 10), eyeMat);
+        eye.position.set(ex, 2.02, 0.82);
+        const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), new THREE.MeshBasicMaterial({ color: 0x000000 }));
+        pupil.position.set(ex, 2.02, 0.96);
+        g.add(eye, pupil);
+      }
+
+      const jaw = new THREE.Mesh(
+        new THREE.BoxGeometry(0.95, 0.34, 0.35),
+        new THREE.MeshBasicMaterial({ color: 0x050505 })
+      );
+      jaw.position.set(0, 1.52, 0.78);
+      g.add(jaw);
+
+      const halo = new THREE.Mesh(
+        new THREE.TorusGeometry(1.35, 0.06, 8, 24),
+        new THREE.MeshBasicMaterial({ color: emissiveColor, transparent: true, opacity: 0.72 })
+      );
+      halo.position.y = 1.85;
+      g.add(halo);
+
+      // Grumble extra arms/horns
+      if (name.includes('Grumble') || name.includes('Figure') || name.includes('Şövalye')) {
+        for (const s of [-1, 1]) {
+          const limb = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.2, 1.35, 8), body.material);
+          limb.position.set(s * 1.15, 1.55, 0);
+          limb.rotation.z = s * 0.45;
+          g.add(limb);
+        }
+      }
+
+      g.scale.setScalar(scale);
+      return g;
+    }
+
+    const sharedParticleGeo = new THREE.OctahedronGeometry(0.12, 0);
+    const sharedParticleMats = new Map();
+    function getParticleMat(colorHex) {
+      if (!sharedParticleMats.has(colorHex)) {
+        sharedParticleMats.set(colorHex, new THREE.MeshBasicMaterial({ color: colorHex }));
+      }
+      return sharedParticleMats.get(colorHex);
+    }
+
+    function spawnParticles(pos, colorHex, count = 20) {
+      const mat = getParticleMat(colorHex);
+      for (let i = 0; i < count; i++) {
+        const mesh = new THREE.Mesh(sharedParticleGeo, mat);
+        mesh.position.copy(pos);
+        fxGroup.add(mesh);
+        activeParticles.push({
+          mesh,
+          vel: new THREE.Vector3((Math.random() - 0.5) * 9, 1 + Math.random() * 6, (Math.random() - 0.5) * 9),
+          life: 0.8 + Math.random() * 0.5
+        });
+      }
+    }
+
+    function spawnEntityByName(name, modeId, sync = true, forcedId = null, forcedZ = null) {
+      const allowed = getMode(modeId).entities;
+      if (!allowed.includes(name)) return; // STRICT MODE LOCKING
+
+      if (name === 'A-90') {
+        G.a90Active = true;
+        G.a90Timer = 2.0;
+        AudioSys.a90();
+        document.getElementById('a90Overlay').classList.remove('hidden');
+        addSysChat(`${name} belirdi! Hemen DUR!`);
+        if (sync) broadcast({ t: 'entity', name, modeId });
+        return;
+      }
+
+      const id = forcedId || ('ent_' + Math.random().toString(36).slice(2, 8));
+      if (activeEntities.some(e => e.id === id)) return;
+
+      const mesh = buildMonsterMesh(name, modeId);
+      const curZ = -G.doorNum * ROOM_LEN;
+      const isRusher = /Rush|Ambush|A-60|A-120|Blitz|Rüzgar|Seek/i.test(name);
+      const startZ = forcedZ !== null ? forcedZ : (isRusher ? curZ + 28 : curZ - ROOM_LEN * 0.8);
+      mesh.position.set(isRusher ? 0 : (Math.random() - 0.5) * 5, 0, startZ);
+      entitiesGroup.add(mesh);
+
+      const ent = {
+        id,
+        name,
+        modeId,
+        mesh,
+        type: isRusher ? 'rush' : (/Eyes|Lookman/i.test(name) ? 'look' : 'patrol'),
+        speed: /Blitz|A-60|Jeff/i.test(name) ? 16 : (isRusher ? 11 : 4.2),
+        reboundsLeft: /Ambush|Blitz|A-120/i.test(name) ? 2 : 0,
+        dir: -1,
+        life: 16,
+        attackCd: 0
+      };
+      activeEntities.push(ent);
+
+      // Unique monster cue
+      if (/Grumble/i.test(name)) AudioSys.grumble();
+      else if (/Blitz/i.test(name)) AudioSys.blitz();
+      else AudioSys.rush();
+
+      showAlert(`${name} yaklaşıyor! Dolaba saklan veya [F] Haç Kullan!`);
+      addSysChat(`${name} bu katta ortaya çıktı!`);
+      if (sync) broadcast({ t: 'entity', name, modeId, id, z: startZ });
+    }
+
+    function maybeSpawnRandomEntity() {
+      const m = getMode(G.modeId);
+      const chance = m.chaos ? 0.72 : 0.42;
+      if (Math.random() > chance) return;
+      const pool = m.entities.filter(n => !/Subspace|Kutsal|Dupe|Gizli Tuzak/i.test(n));
+      if (pool.length === 0) return;
+      const picked = pool[Math.floor(Math.random() * pool.length)];
+      spawnEntityByName(picked, G.modeId, true);
+    }
+
+    function useCrucifix() {
+      if (!G.running || G.dead || G.crucifix <= 0) {
+        if (G.crucifix <= 0) addSysChat('Haçın kalmadı! Çekmece aç veya DÜKKAN\'dan al.');
+        return;
+      }
+
+      // Banish A-90 immediately if active
+      if (G.a90Active) {
+        G.crucifix -= 1;
+        G.a90Active = false;
+        G.gold += 10;
+        saveGold(G.gold);
+        document.getElementById('a90Overlay').classList.add('hidden');
+        cruxRaiseTimer = 1.1;
+        banishFlashTimer = 0.55;
+        AudioSys.banish();
+        updateHud();
+        addSysChat(`${G.myName}, A-90'ı haçla uzaklaştırdı! (+10 Altın)`);
+        broadcast({ t: 'chat', sys: true, text: `${G.myName}, A-90'ı haçla uzaklaştırdı!` });
+        return;
+      }
+
+      if (activeEntities.length === 0) {
+        addSysChat('Yakında uzaklaştırılacak bir varlık yok.');
+        return;
+      }
+
+      // Find nearest entity
+      let bestIdx = 0;
+      let bestD = Infinity;
+      activeEntities.forEach((e, i) => {
+        const d = e.mesh.position.distanceTo(playerPos);
+        if (d < bestD) { bestD = d; bestIdx = i; }
+      });
+
+      const target = activeEntities[bestIdx];
+      G.crucifix -= 1;
+      G.gold += 10;
+      saveGold(G.gold);
+      cruxRaiseTimer = 1.15;
+      banishFlashTimer = 0.6;
+      AudioSys.banish();
+      spawnParticles(target.mesh.position.clone().add(new THREE.Vector3(0, 1.8, 0)), 0x38bdf8, 22);
+      spawnParticles(target.mesh.position.clone().add(new THREE.Vector3(0, 1.8, 0)), 0xffd15c, 16);
+
+      disposeGroup(target.mesh);
+      entitiesGroup.remove(target.mesh);
+      activeEntities.splice(bestIdx, 1);
+
+      updateHud();
+      const msg = `${G.myName}, ${target.name} varlığını haçla uzaklaştırdı! (+10 Altın)`;
+      addSysChat(msg);
+      broadcast({ t: 'banish', id: target.id, name: target.name, by: G.myName });
+    }
+
+    /* ================================================================
+       7. PLAYER DAMAGE, REVIVE (10 ALTIN) & RESTART
+       ================================================================ */
+    function damagePlayer(amount, reason) {
+      if (G.dead || G.invincible > 0 || !G.running) return;
+      G.health = Math.max(0, G.health - amount);
+      hurtFlashTimer = 0.35;
+      AudioSys.hurt();
+      updateHud();
+      if (G.health <= 0) {
+        G.dead = true;
+        G.hidingIn = null;
+        document.getElementById('closetMask').classList.add('hidden');
+        document.exitPointerLock?.();
+        document.getElementById('deathReason').textContent = reason;
+        document.getElementById('overGoldText').textContent = G.gold;
+        const revBtn = document.getElementById('reviveBtn');
+        if (G.gold >= 10) {
+          revBtn.disabled = false;
+          revBtn.textContent = 'YENİDEN CANLAN (10 ALTIN)';
+        } else {
+          revBtn.disabled = true;
+          revBtn.textContent = 'YETERSİZ ALTIN (10 Altın Gerekli)';
+        }
+        document.getElementById('gameOverOverlay').classList.remove('hidden');
+        addSysChat(`${G.myName} elendi! (${reason})`);
+        broadcast({ t: 'chat', sys: true, text: `${G.myName} elendi!` });
+      }
+    }
+
+    function revivePlayer() {
+      if (G.gold < 10) return;
+      G.gold -= 10;
+      saveGold(G.gold);
+      G.health = 100;
+      G.dead = false;
+      G.invincible = 3.0;
+      G.a90Active = false;
+      document.getElementById('a90Overlay').classList.add('hidden');
+      document.getElementById('gameOverOverlay').classList.add('hidden');
+      const r = activeRooms.get(G.doorNum);
+      if (r) playerPos.set(0, 1.65, r.zCenter + 3);
+      AudioSys.revive();
+      updateHud();
+      const msg = `${G.myName} 10 Altın karşılığında yeniden canlandı!`;
+      addSysChat(msg);
+      broadcast({ t: 'revive', by: G.myName, x: playerPos.x, y: playerPos.y, z: playerPos.z });
+    }
+
+    function startSession(modeId) {
+      G.modeId = modeId;
+      G.running = true;
+      G.dead = false;
+      G.health = 100;
+      G.doorNum = 1;
+      G.hasKey = false;
+      G.hidingIn = null;
+      G.backdoorTimer = 60;
+      G.a90Active = false;
+      G.invincible = 1.5;
+      clearWorld();
+      applyModeEnvironment(modeId);
+      ensureRoomsWindow();
+      playerPos.set(0, 1.65, -ROOM_LEN + 6.5);
+      yaw = 0; pitch = 0;
+      document.getElementById('startScreen').classList.add('hidden');
+      document.getElementById('gameOverOverlay').classList.add('hidden');
+      document.getElementById('hud').classList.remove('hidden');
+      document.getElementById('crosshair').classList.remove('hidden');
+      document.getElementById('a90Overlay').classList.add('hidden');
+      document.getElementById('closetMask').classList.add('hidden');
+      if (G.isTouch || window.innerWidth < 900) {
+        document.getElementById('joystick').classList.remove('hidden');
+        document.getElementById('mobileBtns').classList.remove('hidden');
+        document.getElementById('pcHint').classList.add('hidden');
+      }
+      updateHud();
+      addSysChat(`Oyun başladı! Mod: ${getMode(modeId).label}. Her çekmecede %100 Altın Haç var!`);
+    }
+
+    /* ================================================================
+       8. INTERACTIONS (DRAWERS, DOORS, KEYS, CLOSETS, LEVERS, HHGs)
+       ================================================================ */
+    function findNearestInteractable() {
+      if (G.hidingIn) return G.hidingIn;
+      let best = null;
+      let bestD = 3.2;
+      for (const r of activeRooms.values()) {
+        for (const it of r.interactables) {
+          if (it.kind === 'drawer' && it.opened) continue;
+          if (it.kind === 'door' && it.open) continue;
+          if (it.kind === 'key' && it.taken) continue;
+          if (it.kind === 'lever' && it.used) continue;
+          if (it.kind === 'hhg' && it.taken) continue;
+          if (it.kind === 'dupe' && it.used) continue;
+          if (it.kind === 'mine') continue;
+          const d = it.pos.distanceTo(playerPos);
+          if (d < bestD) { bestD = d; best = it; }
+        }
+      }
+      return best;
+    }
+
+    function performInteract() {
+      if (!G.running || G.dead) return;
+      if (G.hidingIn) {
+        G.hidingIn = null;
+        G.hideTime = 0;
+        document.getElementById('closetMask').classList.add('hidden');
+        AudioSys.door();
+        return;
+      }
+
+      const it = findNearestInteractable();
+      if (!it) return;
+
+      if (it.kind === 'drawer') {
+        it.opened = true;
+        openedDrawerIds.add(it.id);
+        it.pullMesh.position.x *= 1.35;
+        it.cruxMesh.visible = true;
+        G.crucifix += 1;
+        G.gold += 3;
+        saveGold(G.gold);
+        AudioSys.drawer();
+        AudioSys.crucifixPickup();
+        spawnParticles(it.pos.clone().add(new THREE.Vector3(0, 0.5, 0)), 0xffd15c, 12);
+        updateHud();
+        addSysChat(`${G.myName} çekmeceden Altın Haç ve +3 Altın buldu!`);
+        broadcast({ t: 'drawer', id: it.id, by: G.myName });
+      } else if (it.kind === 'key') {
+        it.taken = true;
+        it.mesh.visible = false;
+        G.hasKey = true;
+        AudioSys.coin();
+        updateHud();
+        addSysChat('Anahtar alındı! Artık kilitli kapıyı açabilirsin.');
+      } else if (it.kind === 'closet') {
+        G.hidingIn = it;
+        G.hideTime = 0;
+        document.getElementById('closetMask').classList.remove('hidden');
+        AudioSys.door();
+      } else if (it.kind === 'lever') {
+        it.used = true;
+        it.arm.rotation.x = -0.6;
+        G.backdoorTimer = Math.min(99, G.backdoorTimer + 25);
+        AudioSys.coin();
+        addSysChat('Zaman kolu çekildi! +25 saniye eklendi.');
+        updateHud();
+      } else if (it.kind === 'hhg') {
+        it.taken = true;
+        it.mesh.visible = false;
+        G.gold += 15;
+        saveGold(G.gold);
+        AudioSys.crucifixPickup();
+        addSysChat('Kutsal El Bombası alındı! (+15 Altın)');
+        updateHud();
+      } else if (it.kind === 'dupe') {
+        it.used = true;
+        damagePlayer(25, 'Sahte kapı (Dupe) tuzağına düştün!');
+        AudioSys.rush();
+      } else if (it.kind === 'door') {
+        if (it.locked) {
+          if (G.hasKey) {
+            G.hasKey = false;
+          } else if (G.inv.lockpick > 0) {
+            G.inv.lockpick -= 1;
+            addSysChat('Maymuncuk ile kilitli kapı anında açıldı!');
+          } else {
+            AudioSys.flicker();
+            addSysChat('Kapı kilitli! Odadaki anahtarı bul veya DÜKKAN\'dan Maymuncuk al.');
+            return;
+          }
+        }
+        // Super Hard Mode Greed check
+        if (getMode(G.modeId).chaos && (performance.now() - G.lastDoorOpenAt) < 1800) {
+          damagePlayer(20, 'Greed! Kapıları çok hızlı açtın.');
+        }
+        G.lastDoorOpenAt = performance.now();
+        openDoor(it.roomIdx, true);
+      }
+    }
+
+    function openDoor(roomIdx, isLocal) {
+      const r = activeRooms.get(roomIdx);
+      if (r && !r.doorData.open) {
+        r.doorData.open = true;
+        openedDoorNums.add(roomIdx);
+        r.doorData.mesh.rotation.y = -Math.PI * 0.58;
+        AudioSys.door();
+      }
+      if (roomIdx >= G.doorNum) {
+        G.doorNum = roomIdx + 1;
+        ensureRoomsWindow();
+        if (isLocal) {
+          G.gold += 2;
+          saveGold(G.gold);
+          AudioSys.coin();
+          updateHud();
+          broadcast({ t: 'door', idx: roomIdx });
+          if (G.isHost) maybeSpawnRandomEntity();
+        }
+      }
+    }
+
+    /* ================================================================
+       9. PEERJS MULTIPLAYER, VOICE CHAT & SPEAKING INDICATOR
+       ================================================================ */
+    let peer = null;
+    const conns = new Map(); // peerId -> DataConnection
+    const remotes = new Map(); // peerId -> { group, name, labelSprite, audioEl, pos, yaw, speaking }
+    let localStream = null;
+    let localAnalyser = null;
+
+    function createNameTagSprite(text, speaking = false) {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 64;
+      const g = c.getContext('2d');
+      g.fillStyle = 'rgba(12,10,18,0.82)';
+      g.fillRect(10, 8, 236, 48);
+      g.strokeStyle = speaking ? '#10b981' : '#f5c65c';
+      g.lineWidth = 4;
+      g.strokeRect(10, 8, 236, 48);
+      g.fillStyle = speaking ? '#6ee7b7' : '#ffffff';
+      g.font = 'bold 26px system-ui, sans-serif';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText((speaking ? '● ' : '') + text, 128, 33);
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+      const sp = new THREE.Sprite(mat);
+      sp.scale.set(2.2, 0.55, 1);
+      sp.position.y = 2.65;
+      return sp;
+    }
+
+    function ensureRemoteAvatar(peerId, name) {
+      if (remotes.has(peerId)) {
+        const entry = remotes.get(peerId);
+        if (entry.name !== name) {
+          entry.name = name;
+          entry.group.remove(entry.labelSprite);
+          entry.labelSprite.material.map.dispose();
+          entry.labelSprite.material.dispose();
+          entry.labelSprite = createNameTagSprite(name, entry.speaking);
+          entry.group.add(entry.labelSprite);
+        }
+        return entry;
+      }
+      const g = new THREE.Group();
+      const torso = new THREE.Mesh(
+        new THREE.CapsuleGeometry(0.32, 0.72, 6, 12),
+        new THREE.MeshStandardMaterial({ color: 0x3b82f6, roughness: 0.45, metalness: 0.15 })
+      );
+      torso.position.y = 0.9;
+      const head = new THREE.Mesh(
+        new THREE.SphereGeometry(0.28, 12, 12),
+        new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.5 })
+      );
+      head.position.y = 1.72;
+      const visor = new THREE.Mesh(
+        new THREE.BoxGeometry(0.36, 0.14, 0.14),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+      );
+      visor.position.set(0, 1.74, -0.24);
+      const labelSprite = createNameTagSprite(name, false);
+      g.add(torso, head, visor, labelSprite);
+      remoteGroup.add(g);
+
+      const entry = {
+        group: g,
+        name,
+        labelSprite,
+        audioEl: null,
+        pos: new THREE.Vector3(0, 0, -ROOM_LEN + 6.5),
+        yaw: 0,
+        speaking: false
+      };
+      remotes.set(peerId, entry);
+      return entry;
+    }
+
+    function removeRemote(peerId) {
+      const e = remotes.get(peerId);
+      if (!e) return;
+      disposeGroup(e.group);
+      remoteGroup.remove(e.group);
+      if (e.audioEl) { e.audioEl.srcObject = null; e.audioEl.remove(); }
+      remotes.delete(peerId);
+      addSysChat(`${e.name} oyundan ayrıldı.`);
+    }
+
+    function broadcast(payload) {
+      for (const conn of conns.values()) {
+        if (conn.open) {
+          try { conn.send(payload); } catch (_) {}
+        }
+      }
+    }
+
+    function handleNetData(fromId, data) {
+      if (!data || typeof data !== 'object') return;
+      if (G.isHost && !['pos'].includes(data.t)) {
+        // Relay important events from clients to other clients
+        for (const [cid, c] of conns.entries()) {
+          if (cid !== fromId && c.open) {
+            try { c.send(data); } catch (_) {}
+          }
+        }
+      }
+      if (data.t === 'join') {
+        ensureRemoteAvatar(fromId, data.name || 'Oyuncu');
+        addSysChat(`${data.name} odaya katıldı!`);
+        if (G.isHost) {
+          const c = conns.get(fromId);
+          if (c && c.open) c.send({ t: 'mode', modeId: G.modeId });
+        }
+      } else if (data.t === 'mode') {
+        G.modeId = data.modeId;
+        renderModeGrid();
+        applyModeEnvironment(data.modeId);
+        addSysChat(`Oda kurucusu modu değiştirdi: ${getMode(data.modeId).label}`);
+      } else if (data.t === 'start') {
+        startSession(data.modeId);
+      } else if (data.t === 'pos') {
+        const av = ensureRemoteAvatar(fromId, data.name || 'Oyuncu');
+        av.pos.set(data.x, 0, data.z);
+        av.yaw = data.yaw || 0;
+        if (Boolean(data.sp) !== av.speaking) {
+          av.speaking = Boolean(data.sp);
+          av.group.remove(av.labelSprite);
+          av.labelSprite.material.map.dispose();
+          av.labelSprite.material.dispose();
+          av.labelSprite = createNameTagSprite(av.name, av.speaking);
+          av.group.add(av.labelSprite);
+        }
+      } else if (data.t === 'door') {
+        openDoor(data.idx, false);
+      } else if (data.t === 'drawer') {
+        openedDrawerIds.add(data.id);
+        for (const r of activeRooms.values()) {
+          const hit = r.interactables.find(it => it.kind === 'drawer' && it.id === data.id);
+          if (hit && !hit.opened) {
+            hit.opened = true;
+            hit.pullMesh.position.x *= 1.35;
+            hit.cruxMesh.visible = true;
+          }
+        }
+        addSysChat(`${data.by} çekmeceden Altın Haç aldı!`);
+      } else if (data.t === 'entity') {
+        spawnEntityByName(data.name, data.modeId, false, data.id, data.z ?? null);
+      } else if (data.t === 'banish') {
+        const idx = activeEntities.findIndex(e => e.id === data.id);
+        if (idx >= 0) {
+          disposeGroup(activeEntities[idx].mesh);
+          entitiesGroup.remove(activeEntities[idx].mesh);
+          activeEntities.splice(idx, 1);
+        }
+        addSysChat(`${data.by}, ${data.name} varlığını haçla uzaklaştırdı!`);
+      } else if (data.t === 'revive') {
+        addSysChat(`${data.by} 10 Altın karşılığında yeniden canlandı!`);
+      } else if (data.t === 'chat') {
+        if (data.sys) addSysChat(data.text);
+        else addChat(data.by, data.text);
+      }
+    }
+
+    function wireConn(conn) {
+      conns.set(conn.peer, conn);
+      conn.on('open', () => {
+        conn.send({ t: 'join', name: G.myName });
+        if (localStream && peer) {
+          try { wireCall(peer.call(conn.peer, localStream)); } catch (_) {}
+        }
+      });
+      conn.on('data', d => handleNetData(conn.peer, d));
+      conn.on('close', () => {
+        conns.delete(conn.peer);
+        removeRemote(conn.peer);
+      });
+    }
+
+    function wireCall(call) {
+      call.on('stream', remoteStream => {
+        const av = ensureRemoteAvatar(call.peer, 'Oyuncu');
+        if (!av.audioEl) {
+          const el = document.createElement('audio');
+          el.autoplay = true;
+          el.playsInline = true;
+          document.body.appendChild(el);
+          av.audioEl = el;
+        }
+        av.audioEl.srcObject = remoteStream;
+        av.audioEl.muted = G.deafened;
+      });
+    }
+
+    async function ensureMicStream() {
+      if (localStream) return true;
+      try {
+        localStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const ctx = AudioSys.ensure();
+        if (ctx) {
+          const src = ctx.createMediaStreamSource(localStream);
+          localAnalyser = ctx.createAnalyser();
+          localAnalyser.fftSize = 256;
+          src.connect(localAnalyser);
+        }
+        if (peer) {
+          for (const pid of conns.keys()) {
+            try { wireCall(peer.call(pid, localStream)); } catch (_) {}
+          }
+        }
+        return true;
+      } catch (_) {
+        addSysChat('Mikrofon izni verilmedi, sadece dinleme modundasın.');
+        return false;
+      }
+    }
+
+    async function toggleMic() {
+      if (!G.micOn) {
+        const ok = await ensureMicStream();
+        if (!ok) return;
+        G.micOn = true;
+        localStream.getAudioTracks().forEach(tr => { tr.enabled = true; });
+      } else {
+        G.micOn = false;
+        if (localStream) localStream.getAudioTracks().forEach(tr => { tr.enabled = false; });
+      }
+      const btn = document.getElementById('micBtn');
+      btn.textContent = G.micOn ? 'MİKROFON AÇIK' : 'MİKROFON KAPALI';
+      btn.className = 'hud-btn ' + (G.micOn ? 'on' : 'off');
+    }
+
+    function toggleDeafen() {
+      G.deafened = !G.deafened;
+      AudioSys.setMuted(G.deafened);
+      for (const r of remotes.values()) {
+        if (r.audioEl) r.audioEl.muted = G.deafened;
+      }
+      const btn = document.getElementById('deafenBtn');
+      btn.textContent = G.deafened ? 'SESİ AÇ' : 'SESİ KAPAT';
+      btn.className = 'hud-btn ' + (G.deafened ? 'off' : 'on');
+    }
+
+    function createOnlineRoom() {
+      G.myName = (document.getElementById('playerNameInput').value.trim() || G.myName).slice(0, 16);
+      saveName(G.myName);
+      const code = Math.random().toString(36).slice(2, 7).toUpperCase();
+      G.roomCode = code;
+      G.isHost = true;
+      setMpStatus(`Oda oluşturuluyor: ${code}...`);
+      if (typeof Peer === 'undefined') {
+        setMpStatus('PeerJS yüklenemedi. Tek Oyuncu modunu kullanabilirsin.');
+        return;
+      }
+      peer = new Peer('kapilar3d-' + code);
+      peer.on('open', id => {
+        G.myPeerId = id;
+        document.getElementById('roomCodeInput').value = code;
+        setMpStatus(`Oda Hazır! Kod: ${code} · Arkadaşların bu kodla katılabilir.`);
+        startSession(G.modeId);
+      });
+      peer.on('connection', wireConn);
+      peer.on('call', call => {
+        call.answer(localStream || undefined);
+        wireCall(call);
+      });
+      peer.on('error', () => setMpStatus('Bağlantı hatası. Tekrar dene veya Tek Oyuncu oyna.'));
+    }
+
+    function joinOnlineRoom() {
+      G.myName = (document.getElementById('playerNameInput').value.trim() || G.myName).slice(0, 16);
+      saveName(G.myName);
+      const code = document.getElementById('roomCodeInput').value.trim().toUpperCase();
+      if (code.length < 4) {
+        setMpStatus('Lütfen geçerli bir oda kodu gir.');
+        return;
+      }
+      G.roomCode = code;
+      G.isHost = false;
+      setMpStatus(`${code} odasına bağlanılıyor...`);
+      if (typeof Peer === 'undefined') {
+        setMpStatus('PeerJS yüklenemedi.');
+        return;
+      }
+      peer = new Peer();
+      peer.on('open', id => {
+        G.myPeerId = id;
+        const conn = peer.connect('kapilar3d-' + code);
+        wireConn(conn);
+        conn.on('open', () => {
+          setMpStatus(`${code} odasına bağlandın!`);
+          startSession(G.modeId);
+        });
+      });
+      peer.on('call', call => {
+        call.answer(localStream || undefined);
+        wireCall(call);
+      });
+      peer.on('error', () => setMpStatus('Odaya bağlanılamadı. Oda kodunu kontrol et.'));
+    }
+
+    function setMpStatus(txt) {
+      const el = document.getElementById('mpStatus');
+      el.textContent = txt;
+      el.classList.remove('hidden');
+    }
+
+    /* ================================================================
+       10. SHOP, CHAT & HUD UI
+       ================================================================ */
+    function addChat(sender, text) {
+      const log = document.getElementById('chatLog');
+      const div = document.createElement('div');
+      div.className = 'chat-line';
+      const st = document.createElement('strong');
+      st.textContent = `[${sender}]: `;
+      div.appendChild(st);
+      div.appendChild(document.createTextNode(text));
+      log.appendChild(div);
+      log.scrollTop = log.scrollHeight;
+      AudioSys.chat();
+    }
+    function addSysChat(text) {
+      const log = document.getElementById('chatLog');
+      const div = document.createElement('div');
+      div.className = 'chat-line sys';
+      div.textContent = `[SİSTEM]: ${text}`;
+      log.appendChild(div);
+      log.scrollTop = log.scrollHeight;
+    }
+
+    let alertTimer = 0;
+    function showAlert(txt) {
+      const el = document.getElementById('monsterAlert');
+      el.textContent = txt;
+      el.classList.remove('hidden');
+      alertTimer = 4.2;
+    }
+
+    function updateHud() {
+      const m = getMode(G.modeId);
+      document.getElementById('doorBadge').textContent = `KAPI: ${m.prefix}${String(G.doorNum).padStart(m.prefix ? 3 : 4, '0')}`;
+      document.getElementById('goldBadge').textContent = `ALTIN: ${G.gold}`;
+      document.getElementById('startGoldText').textContent = G.gold;
+      document.getElementById('shopGoldText').textContent = G.gold;
+      document.getElementById('cruxBadge').textContent = `HAÇ: ${G.crucifix}`;
+      document.getElementById('hpText').textContent = `CAN: ${Math.ceil(G.health)}`;
+      document.getElementById('hpFill').style.width = `${Math.max(0, Math.min(100, G.health))}%`;
+      if (m.hasTimer) {
+        document.getElementById('timerBadge').textContent = `SÜRE: ${Math.max(0, Math.ceil(G.backdoorTimer))} sn`;
+      }
+
+      const inv = [];
+      if (G.inv.flashlight) inv.push(`Fener (${G.flashlightOn ? 'Açık' : 'Kapalı'})`);
+      if (G.inv.lighter) inv.push('Çakmak');
+      if (G.inv.lockpick > 0) inv.push(`Maymuncuk x${G.inv.lockpick}`);
+      if (G.hasKey) inv.push('Anahtar');
+      if (G.speedBoost > 0) inv.push(`Hız ${Math.ceil(G.speedBoost)}s`);
+      document.getElementById('invStrip').innerHTML = inv.map(i => `<span class="inv-chip">${i}</span>`).join('');
+    }
+
+    function renderShop() {
+      document.getElementById('shopGoldText').textContent = G.gold;
+      const grid = document.getElementById('shopGrid');
+      grid.innerHTML = '';
+      SHOP_ITEMS.forEach(item => {
+        const card = document.createElement('div');
+        card.className = 'shop-item';
+        const info = document.createElement('div');
+        info.innerHTML = `<strong>${item.name}</strong><p>${item.desc}</p>`;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'buy-btn';
+        btn.textContent = `${item.price} ALTIN · SATIN AL`;
+        btn.disabled = G.gold < item.price;
+        btn.addEventListener('click', () => {
+          if (G.gold < item.price) return;
+          G.gold -= item.price;
+          saveGold(G.gold);
+          if (item.id === 'flashlight') { G.inv.flashlight = true; G.flashlightOn = true; }
+          if (item.id === 'lighter') G.inv.lighter = true;
+          if (item.id === 'vitamins') G.speedBoost = 10;
+          if (item.id === 'lockpick') G.inv.lockpick += 1;
+          if (item.id === 'crucifix') G.crucifix += 1;
+          if (item.id === 'bandage') G.health = Math.min(100, G.health + 50);
+          AudioSys.shopBuy();
+          updateHud();
+          renderShop();
+          const msg = `${G.myName}, Dükkandan ${item.name} satın aldı!`;
+          addSysChat(msg);
+          broadcast({ t: 'chat', sys: true, text: msg });
+        });
+        card.appendChild(info);
+        card.appendChild(btn);
+        grid.appendChild(card);
+      });
+    }
+
+    function toggleShop(force) {
+      G.shopOpen = typeof force === 'boolean' ? force : !G.shopOpen;
+      document.getElementById('shopOverlay').classList.toggle('hidden', !G.shopOpen);
+      if (G.shopOpen) {
+        document.exitPointerLock?.();
+        renderShop();
+      }
+    }
+
+    function toggleChat(force) {
+      G.chatOpen = typeof force === 'boolean' ? force : !G.chatOpen;
+      document.getElementById('chatBox').classList.toggle('hidden', !G.chatOpen);
+      if (G.chatOpen) {
+        document.exitPointerLock?.();
+        setTimeout(() => document.getElementById('chatInput').focus(), 20);
+      } else {
+        document.getElementById('chatInput').blur();
+      }
+    }
+
+    function renderModeGrid() {
+      const grid = document.getElementById('modeGrid');
+      grid.innerHTML = '';
+      MODES.forEach(m => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'mode-card' + (G.modeId === m.id ? ' active' : '');
+        b.innerHTML = `<strong>${m.label}</strong><span>${m.sub}</span>`;
+        b.addEventListener('click', () => {
+          if (conns.size > 0 && !G.isHost) {
+            addSysChat('Mod sadece oda kurucusu tarafından değiştirilebilir.');
+            return;
+          }
+          G.modeId = m.id;
+          applyModeEnvironment(m.id);
+          renderModeGrid();
+          if (!G.running) {
+            clearWorld();
+            buildRoom(1);
+            buildRoom(2);
+          }
+          if (G.isHost) broadcast({ t: 'mode', modeId: m.id });
+        });
+        grid.appendChild(b);
+      });
+    }
+
+    document.getElementById('playerNameInput').value = G.myName;
+    renderModeGrid();
+    applyModeEnvironment(G.modeId);
+    updateHud();
+
+    document.getElementById('soloBtn').addEventListener('click', () => {
+      G.myName = (document.getElementById('playerNameInput').value.trim() || G.myName).slice(0, 16);
+      saveName(G.myName);
+      G.isHost = true;
+      AudioSys.ensure();
+      startSession(G.modeId);
+    });
+    document.getElementById('hostBtn').addEventListener('click', createOnlineRoom);
+    document.getElementById('joinBtn').addEventListener('click', joinOnlineRoom);
+    document.getElementById('startShopBtn').addEventListener('click', () => toggleShop(true));
+    document.getElementById('shopHudBtn').addEventListener('click', () => toggleShop());
+    document.getElementById('shopCloseBtn').addEventListener('click', () => toggleShop(false));
+    document.getElementById('reviveBtn').addEventListener('click', revivePlayer);
+    document.getElementById('restartBtn').addEventListener('click', () => startSession(G.modeId));
+    document.getElementById('micBtn').addEventListener('click', toggleMic);
+    document.getElementById('deafenBtn').addEventListener('click', toggleDeafen);
+    document.getElementById('chatToggleBtn').addEventListener('click', () => toggleChat());
+
+    document.getElementById('chatForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const inp = document.getElementById('chatInput');
+      const txt = inp.value.trim();
+      if (txt) {
+        addChat(G.myName, txt);
+        broadcast({ t: 'chat', by: G.myName, text: txt });
+        inp.value = '';
+      }
+      if (!G.isTouch) toggleChat(false);
+    });
+
+    /* ================================================================
+       11. CONTROLS (PC POINTER LOCK + DRAG FALLBACK + MOBILE TOUCH)
+       ================================================================ */
+    const keys = new Set();
+    const joy = { x: 0, y: 0, id: null };
+
+    window.addEventListener('keydown', e => {
+      const k = e.key.toLowerCase();
+      if (k === 'escape') {
+        if (G.chatOpen) toggleChat(false);
+        if (G.shopOpen) toggleShop(false);
+        return;
+      }
+      if (G.chatOpen) return;
+      if (G.running && (k === 't' || k === 'enter')) {
+        e.preventDefault();
+        toggleChat(true);
+        return;
+      }
+      if (G.running && k === 'b') { toggleShop(); return; }
+      if (G.running && k === 'm') { toggleMic(); return; }
+      if (G.running && k === 'l') {
+        if (G.inv.flashlight) { G.flashlightOn = !G.flashlightOn; AudioSys.click(); updateHud(); }
+        return;
+      }
+      if (G.running && k === 'e') { performInteract(); return; }
+      if (G.running && k === 'f') { useCrucifix(); return; }
+      if (k === 'shift' || k === 'c') G.crouching = true;
+      keys.add(k);
+    });
+    window.addEventListener('keyup', e => {
+      const k = e.key.toLowerCase();
+      if (k === 'shift' || k === 'c') G.crouching = false;
+      keys.delete(k);
+    });
+
+    // Pointer lock + drag-look fallback
+    let dragLooking = false;
+    let lastMouse = { x: 0, y: 0 };
+    renderer.domElement.addEventListener('click', () => {
+      if (G.running && !G.shopOpen && !G.chatOpen && !G.dead && !G.isTouch) {
+        try { renderer.domElement.requestPointerLock?.(); } catch (_) {}
+      }
+    });
+    document.addEventListener('pointerlockchange', () => {
+      G.pointerLocked = document.pointerLockElement === renderer.domElement;
+    });
+    window.addEventListener('mousemove', e => {
+      if (!G.running || G.shopOpen || G.chatOpen || G.dead) return;
+      if (G.pointerLocked) {
+        yaw -= e.movementX * 0.0024;
+        pitch = Math.max(-1.25, Math.min(1.25, pitch - e.movementY * 0.0022));
+      } else if (dragLooking) {
+        yaw -= (e.clientX - lastMouse.x) * 0.0045;
+        pitch = Math.max(-1.25, Math.min(1.25, pitch - (e.clientY - lastMouse.y) * 0.004));
+        lastMouse = { x: e.clientX, y: e.clientY };
+      }
+    });
+    renderer.domElement.addEventListener('mousedown', e => {
+      if (!G.pointerLocked) { dragLooking = true; lastMouse = { x: e.clientX, y: e.clientY }; }
+    });
+    window.addEventListener('mouseup', () => { dragLooking = false; });
+
+    // Mobile joystick
+    const joyEl = document.getElementById('joystick');
+    const knobEl = document.getElementById('joyKnob');
+    function updateJoy(cx, cy) {
+      const r = joyEl.getBoundingClientRect();
+      const dx = cx - (r.left + r.width / 2);
+      const dy = cy - (r.top + r.height / 2);
+      const d = Math.hypot(dx, dy);
+      const cl = Math.min(d, 42);
+      const ang = Math.atan2(dy, dx);
+      const kx = d > 0 ? Math.cos(ang) * cl : 0;
+      const ky = d > 0 ? Math.sin(ang) * cl : 0;
+      knobEl.style.transform = `translate3d(${kx}px, ${ky}px, 0)`;
+      joy.x = d > 5 ? kx / 42 : 0;
+      joy.y = d > 5 ? ky / 42 : 0;
+    }
+    joyEl.addEventListener('pointerdown', e => {
+      if (joy.id !== null) return;
+      e.preventDefault();
+      joy.id = e.pointerId;
+      try { joyEl.setPointerCapture(e.pointerId); } catch (_) {}
+      updateJoy(e.clientX, e.clientY);
+    });
+    joyEl.addEventListener('pointermove', e => { if (joy.id === e.pointerId) { e.preventDefault(); updateJoy(e.clientX, e.clientY); } });
+    function endJoy(e) {
+      if (e.pointerId !== joy.id) return;
+      joy.id = null; joy.x = 0; joy.y = 0;
+      knobEl.style.transform = 'translate3d(0,0,0)';
+    }
+    joyEl.addEventListener('pointerup', endJoy);
+    joyEl.addEventListener('pointercancel', endJoy);
+
+    // Mobile right-half swipe look
+    let lookTouchId = null;
+    let lookLast = { x: 0, y: 0 };
+    renderer.domElement.addEventListener('touchstart', e => {
+      for (const t of e.changedTouches) {
+        if (t.clientX > window.innerWidth * 0.42 && lookTouchId === null) {
+          lookTouchId = t.identifier;
+          lookLast = { x: t.clientX, y: t.clientY };
+        }
+      }
+    }, { passive: true });
+    renderer.domElement.addEventListener('touchmove', e => {
+      for (const t of e.changedTouches) {
+        if (t.identifier === lookTouchId) {
+          yaw -= (t.clientX - lookLast.x) * 0.0055;
+          pitch = Math.max(-1.25, Math.min(1.25, pitch - (t.clientY - lookLast.y) * 0.0045));
+          lookLast = { x: t.clientX, y: t.clientY };
+        }
+      }
+    }, { passive: true });
+    renderer.domElement.addEventListener('touchend', e => {
+      for (const t of e.changedTouches) {
+        if (t.identifier === lookTouchId) lookTouchId = null;
+      }
+    }, { passive: true });
+
+    document.getElementById('mobActBtn').addEventListener('click', performInteract);
+    document.getElementById('mobCruxBtn').addEventListener('click', useCrucifix);
+    document.getElementById('mobLightBtn').addEventListener('click', () => {
+      if (G.inv.flashlight) { G.flashlightOn = !G.flashlightOn; AudioSys.click(); updateHud(); }
+    });
+    document.getElementById('mobCrouchBtn').addEventListener('click', e => {
+      G.crouching = !G.crouching;
+      e.currentTarget.classList.toggle('active', G.crouching);
+    });
+
+    /* ================================================================
+       12. MAIN LOOP
+       ================================================================ */
+    const clock = new THREE.Clock();
+    const _fwd = new THREE.Vector3();
+    const _right = new THREE.Vector3();
+    let syncAcc = 0;
+
+    function tick() {
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const t = clock.elapsedTime;
+
+      if (alertTimer > 0) {
+        alertTimer -= dt;
+        if (alertTimer <= 0) document.getElementById('monsterAlert').classList.add('hidden');
+      }
+      if (hurtFlashTimer > 0) hurtFlashTimer -= dt;
+      document.getElementById('damageFlash').style.opacity = hurtFlashTimer > 0 ? String(Math.min(0.65, hurtFlashTimer * 2)) : '0';
+      if (banishFlashTimer > 0) banishFlashTimer -= dt;
+      document.getElementById('banishFlash').style.opacity = banishFlashTimer > 0 ? String(Math.min(0.95, banishFlashTimer * 1.8)) : '0';
+
+      if (G.running && !G.dead) {
+        if (G.invincible > 0) G.invincible = Math.max(0, G.invincible - dt);
+        document.getElementById('reviveGlow').style.opacity = G.invincible > 0 ? String(Math.min(1, G.invincible)) : '0';
+        if (G.speedBoost > 0) G.speedBoost = Math.max(0, G.speedBoost - dt);
+
+        // Backdoor countdown
+        if (getMode(G.modeId).hasTimer) {
+          G.backdoorTimer -= dt;
+          document.getElementById('timerBadge').textContent = `SÜRE: ${Math.max(0, Math.ceil(G.backdoorTimer))} sn`;
+          if (G.backdoorTimer <= 0 && !activeEntities.some(e => e.name === 'Haste')) {
+            spawnEntityByName('Haste', G.modeId, true);
+          }
+        }
+
+        // Movement input
+        let moveX = 0;
+        let moveZ = 0;
+        if (!G.chatOpen && !G.shopOpen && !G.hidingIn) {
+          if (keys.has('w') || keys.has('arrowup')) moveZ += 1;
+          if (keys.has('s') || keys.has('arrowdown')) moveZ -= 1;
+          if (keys.has('a') || keys.has('arrowleft')) moveX -= 1;
+          if (keys.has('d') || keys.has('arrowright')) moveX += 1;
+          if (Math.abs(joy.x) > 0.08 || Math.abs(joy.y) > 0.08) {
+            moveX = joy.x;
+            moveZ = -joy.y;
+          }
+        }
+
+        // A-90 Freeze Check
+        if (G.a90Active) {
+          G.a90Timer -= dt;
+          if (Math.hypot(moveX, moveZ) > 0.12) {
+            damagePlayer(35, 'A-90 uyarısında hareket ettin!');
+            G.a90Active = false;
+            document.getElementById('a90Overlay').classList.add('hidden');
+          } else if (G.a90Timer <= 0) {
+            G.a90Active = false;
+            document.getElementById('a90Overlay').classList.add('hidden');
+          }
+        }
+
+        const mag = Math.hypot(moveX, moveZ);
+        if (mag > 0.05) {
+          _fwd.set(-Math.sin(yaw), 0, -Math.cos(yaw));
+          _right.set(Math.cos(yaw), 0, -Math.sin(yaw));
+          const spd = (G.crouching ? 3.2 : 5.6) * (G.speedBoost > 0 ? 1.55 : 1);
+          const nx = playerPos.x + (_right.x * (moveX / Math.max(1, mag)) + _fwd.x * (moveZ / Math.max(1, mag))) * spd * dt;
+          const nz = playerPos.z + (_right.z * (moveX / Math.max(1, mag)) + _fwd.z * (moveZ / Math.max(1, mag))) * spd * dt;
+
+          // Wall clamping + solid closed-door / doorway frame check
+          const curRoomIdx = Math.max(1, Math.floor((-playerPos.z - ROOM_LEN / 2) / ROOM_LEN) + 1);
+          const curRoom = activeRooms.get(curRoomIdx);
+          const maxX = getMode(G.modeId).outdoor ? ROOM_W / 2 + 1.5 : ROOM_W / 2 - 0.85;
+          const clampedX = Math.max(-maxX, Math.min(maxX, nx));
+          const minZ = curRoom && !curRoom.doorData.open ? curRoom.zFront + 0.75 : -(G.doorNum + 1) * ROOM_LEN;
+          const maxZ = -ROOM_LEN / 2 - 0.85;
+          const clampedZ = Math.max(minZ, Math.min(maxZ, nz));
+          const prevRoom = activeRooms.get(curRoomIdx - 1);
+          const nearDoorPlane =
+            (curRoom && Math.abs(clampedZ - curRoom.zFront) < 0.72) ||
+            (prevRoom && Math.abs(clampedZ - prevRoom.zFront) < 0.72);
+          if (nearDoorPlane && Math.abs(clampedX) > 1.0) {
+            playerPos.x = Math.max(-1.0, Math.min(1.0, clampedX));
+          } else {
+            playerPos.x = clampedX;
+          }
+          playerPos.z = clampedZ;
+          bobTime += dt * (G.crouching ? 6 : 10);
+        }
+
+        // Hiding timeout (Hide pushes out in Hotel)
+        if (G.hidingIn) {
+          G.hideTime += dt;
+          if (G.hideTime > 9 && G.modeId === 'hotel') {
+            G.hidingIn = null;
+            G.hideTime = 0;
+            document.getElementById('closetMask').classList.add('hidden');
+            damagePlayer(20, 'Hide seni dolaptan attı!');
+          }
+        }
+
+        // Super Hard Mode mine triggers
+        const curR = activeRooms.get(G.doorNum);
+        if (curR) {
+          for (const it of curR.interactables) {
+            if (it.kind === 'mine' && !it.triggered && it.pos.distanceTo(playerPos) < 1.8) {
+              it.triggered = true;
+              it.mesh.visible = false;
+              spawnParticles(it.pos, 0xff2ec4, 24);
+              damagePlayer(32, 'Subspace Tripmine patladı!');
+            }
+          }
+        }
+
+        // Camera follow & crouch damping
+        const targetY = G.hidingIn ? 1.55 : (G.crouching ? 1.05 : 1.68);
+        playerPos.y = THREE.MathUtils.damp(playerPos.y, targetY, 10, dt);
+        camera.position.set(playerPos.x, playerPos.y + Math.sin(bobTime) * 0.04, playerPos.z);
+        camera.rotation.set(pitch, yaw, 0);
+
+        // Flashlight, lighter, and held Crucifix
+        flashSpot.intensity = (G.inv.flashlight && G.flashlightOn) ? 28 : 0;
+        lighterLight.intensity = G.inv.lighter ? 7 + Math.sin(t * 14) * 0.8 : 0;
+        if (cruxRaiseTimer > 0) cruxRaiseTimer = Math.max(0, cruxRaiseTimer - dt);
+        viewCrux.visible = G.crucifix > 0;
+        viewCrux.position.y = THREE.MathUtils.damp(viewCrux.position.y, cruxRaiseTimer > 0 ? -0.05 : -0.34, 10, dt);
+        viewCrux.position.x = THREE.MathUtils.damp(viewCrux.position.x, cruxRaiseTimer > 0 ? 0.0 : 0.42, 10, dt);
+        viewCrux.position.z = THREE.MathUtils.damp(viewCrux.position.z, cruxRaiseTimer > 0 ? -0.52 : -0.68, 10, dt);
+
+        // Interaction prompt
+        const near = findNearestInteractable();
+        const prEl = document.getElementById('interactPrompt');
+        if (G.hidingIn) {
+          prEl.textContent = '[E] Dolaptan Çık';
+          prEl.classList.remove('hidden');
+        } else if (near && near.prompt) {
+          prEl.textContent = near.prompt;
+          prEl.classList.remove('hidden');
+        } else {
+          prEl.classList.add('hidden');
+        }
+
+        // Update active monsters
+        for (let i = activeEntities.length - 1; i >= 0; i--) {
+          const e = activeEntities[i];
+          e.life -= dt;
+          if (e.attackCd > 0) e.attackCd -= dt;
+          e.mesh.position.y = Math.sin(t * 4.5 + i) * 0.16;
+
+          if (e.type === 'rush') {
+            e.mesh.position.z += e.dir * e.speed * dt;
+            const curZ = -G.doorNum * ROOM_LEN;
+            if (e.mesh.position.z < curZ - 32 && e.reboundsLeft > 0) {
+              e.dir = 1; e.reboundsLeft--;
+            } else if (e.mesh.position.z > curZ + 44 && e.dir === 1 && e.reboundsLeft > 0) {
+              e.dir = -1; e.reboundsLeft--;
+            }
+          } else {
+            // Patrol / chase
+            const dx = playerPos.x - e.mesh.position.x;
+            const dz = playerPos.z - e.mesh.position.z;
+            const distP = Math.hypot(dx, dz);
+            const mutedByCrouch = /Figure/i.test(e.name) && G.crouching && distP > 2.2;
+            if (distP > 1.2 && !G.hidingIn && !mutedByCrouch && e.type !== 'look') {
+              e.mesh.position.x += (dx / distP) * e.speed * dt;
+              e.mesh.position.z += (dz / distP) * e.speed * dt;
+            }
+            e.mesh.lookAt(playerPos.x, e.mesh.position.y + 1.5, playerPos.z);
+          }
+
+          // Damage check
+          const distP = e.mesh.position.distanceTo(playerPos);
+          if (e.type === 'look') {
+            _fwd.set(0, 0, -1).applyEuler(camera.rotation);
+            const toE = e.mesh.position.clone().sub(camera.position).normalize();
+            if (distP < 18 && _fwd.dot(toE) > 0.84 && e.attackCd <= 0) {
+              e.attackCd = 0.85;
+              damagePlayer(12, `${e.name} gözlerine baktığın için hasar verdi!`);
+            }
+          } else if (distP < 2.2 && !G.hidingIn && e.attackCd <= 0) {
+            e.attackCd = 1.2;
+            damagePlayer(e.type === 'rush' ? 45 : 28, `${e.name} tarafından yakalandın!`);
+          }
+
+          if (e.life <= 0) {
+            disposeGroup(e.mesh);
+            entitiesGroup.remove(e.mesh);
+            activeEntities.splice(i, 1);
+          }
+        }
+
+        // Particles update
+        for (let i = activeParticles.length - 1; i >= 0; i--) {
+          const p = activeParticles[i];
+          p.life -= dt;
+          p.vel.y -= 9.5 * dt;
+          p.mesh.position.addScaledVector(p.vel, dt);
+          if (p.life <= 0) {
+            fxGroup.remove(p.mesh);
+            activeParticles.splice(i, 1);
+          }
+        }
+
+        // Flicker room lights when rushers active, restore baseline afterward
+        const hasRusher = activeEntities.some(e => e.type === 'rush');
+        const baseIntensity = getMode(G.modeId).id === 'rooms' ? 48 : 30;
+        for (const r of activeRooms.values()) {
+          r.lights.forEach(l => {
+            l.intensity = hasRusher ? (Math.random() < 0.25 ? 4 : baseIntensity) : baseIntensity;
+          });
+        }
+
+        // Voice speaking indicator check
+        if (localAnalyser && G.micOn) {
+          const arr = new Uint8Array(localAnalyser.frequencyBinCount);
+          localAnalyser.getByteFrequencyData(arr);
+          const avg = arr.reduce((a, b) => a + b, 0) / arr.length;
+          G.speaking = avg > 24;
+        } else {
+          G.speaking = false;
+        }
+
+        // Broadcast position at ~15Hz
+        syncAcc += dt;
+        if (syncAcc > 0.068 && conns.size > 0) {
+          syncAcc = 0;
+          broadcast({ t: 'pos', name: G.myName, x: playerPos.x, z: playerPos.z, yaw, sp: G.speaking });
+        }
+
+        // Smooth remote player avatars
+        for (const r of remotes.values()) {
+          r.group.position.lerp(r.pos, Math.min(1, dt * 12));
+          r.group.rotation.y = r.yaw;
+        }
+      } else {
+        // Gentle atmospheric lobby orbit preview inside Room 1
+        camera.position.set(Math.sin(t * 0.22) * 2.4, 2.2, -ROOM_LEN + 5.2 + Math.cos(t * 0.16) * 1.6);
+        camera.lookAt(0, 1.8, -ROOM_LEN - 8.5);
+      }
+
+      renderer.render(scene, camera);
+      if (isSoftwareGl) afterDraw(tick);
+      else requestAnimationFrame(tick);
+    }
+
+    function afterDraw(cb) {
+      const gl = renderer.getContext();
+      if (gl && gl.fenceSync) {
+        const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+        gl.flush();
+        const poll = () => {
+          const st = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
+          if (st === gl.UNSIGNALED) setTimeout(poll, 5);
+          else {
+            if (sync) gl.deleteSync(sync);
+            setTimeout(cb, 80);
+          }
+        };
+        setTimeout(poll, 5);
+      } else {
+        setTimeout(cb, 80);
+      }
+    }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // Seed initial room behind start menu for atmosphere
+    buildRoom(1);
+    buildRoom(2);
+    tick();
+  </script>
+</body>
+</html>
