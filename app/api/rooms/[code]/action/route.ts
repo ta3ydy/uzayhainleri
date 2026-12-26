@@ -24,7 +24,10 @@ export async function POST(
     );
 
     if (!result.ok) {
-      return NextResponse.json({ error: result.error }, { status: 400 });
+      return NextResponse.json(
+        { error: result.error, notFound: Boolean(result.notFound) },
+        { status: result.notFound ? 404 : 400 }
+      );
     }
 
     return NextResponse.json({ snapshot: result.snapshot });

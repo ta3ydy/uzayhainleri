@@ -40,6 +40,8 @@ interface SpaceshipCanvasProps {
   players: PlayerState[];
   corpses: CorpseState[];
   myId: string;
+  phase: string;
+  roundNumber: number;
   activeSabotage: ActiveSabotage | null;
   doorsLockedUntil: number | null;
   isPlaying: boolean;
@@ -290,6 +292,8 @@ export function SpaceshipCanvas({
   players,
   corpses,
   myId,
+  phase,
+  roundNumber,
   activeSabotage,
   doorsLockedUntil,
   isPlaying,
@@ -350,20 +354,32 @@ export function SpaceshipCanvas({
     onProximityChangeRef.current = onProximityChange;
   }, [onProximityChange]);
 
-  // Snap local position whenever round transitions back from meeting/lobby (distance jump > 220)
+  const lastSnapKeyRef = useRef<string>('');
+
+  // Snap local position on initial spawn, phase/round reset, or large server correction
   useEffect(() => {
     const me = players.find((p) => p.id === myId);
     if (!me) return;
+    const snapKey = `${phase}:${roundNumber}`;
     if (!localPosRef.current) {
       localPosRef.current = { x: me.x, y: me.y, facing: me.facing, moving: false };
       cameraRef.current = { x: me.x, y: me.y };
+      lastSnapKeyRef.current = snapKey;
       return;
     }
+    const phaseReset =
+      lastSnapKeyRef.current !== snapKey &&
+      (phase === 'ROLE_REVEAL' || phase === 'PLAYING' || phase === 'LOBBY');
     const dist = distanceBetween(localPosRef.current.x, localPosRef.current.y, me.x, me.y);
-    if (dist > 220) {
+    if (phaseReset || dist > 220) {
       localPosRef.current = { x: me.x, y: me.y, facing: me.facing, moving: false };
+      if (phaseReset) {
+        cameraRef.current = { x: me.x, y: me.y };
+        wasMovingRef.current = false;
+      }
     }
-  }, [players, myId]);
+    lastSnapKeyRef.current = snapKey;
+  }, [players, myId, phase, roundNumber]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -412,6 +428,12 @@ export function SpaceshipCanvas({
 
     resize();
     window.addEventListener('resize', resize);
+    const parentEl = canvas.parentElement;
+    const ro =
+      parentEl && typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(resize)
+        : null;
+    if (parentEl && ro) ro.observe(parentEl);
 
     const frame = (now: number) => {
       const dt = Math.min((now - lastFrame) / 1000, 0.05);
@@ -998,7 +1020,7 @@ export function SpaceshipCanvas({
       const mmW = WORLD_WIDTH * mmScale;
       const mmH = WORLD_HEIGHT * mmScale;
       const mmX = viewW - mmW - 14;
-      const mmY = viewW < 640 ? 64 : 74;
+      const mmY = viewW < 640 ? 74 : 78;
 
       ctx.save();
       ctx.translate(mmX, mmY);
@@ -1063,6 +1085,7 @@ export function SpaceshipCanvas({
     return () => {
       cancelAnimationFrame(rafId);
       window.removeEventListener('resize', resize);
+      ro?.disconnect();
     };
   }, [myId, joystickVectorRef]);
 

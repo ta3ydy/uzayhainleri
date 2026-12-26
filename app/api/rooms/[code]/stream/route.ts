@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { subscribeToRoom } from '@/lib/server/room-store';
+import { getRoomSnapshotForPlayer, subscribeToRoom } from '@/lib/server/room-store';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -15,6 +15,13 @@ export async function GET(
   if (!playerId || !sessionToken) {
     return new Response(JSON.stringify({ error: 'Eksik oturum bilgisi.' }), {
       status: 400,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+
+  if (!getRoomSnapshotForPlayer(code, playerId, sessionToken)) {
+    return new Response(JSON.stringify({ error: 'Oda veya oturum geçersiz.' }), {
+      status: 404,
       headers: { 'Content-Type': 'application/json' },
     });
   }
@@ -35,10 +42,14 @@ export async function GET(
 
       const unsubscribe = subscribeToRoom(code, playerId, sessionToken, sendSnapshot);
       if (!unsubscribe) {
-        controller.enqueue(
-          encoder.encode(`event: error\ndata: ${JSON.stringify({ error: 'Oda veya oturum geçersiz.' })}\n\n`)
-        );
-        controller.close();
+        try {
+          controller.enqueue(
+            encoder.encode(`event: error\ndata: ${JSON.stringify({ error: 'Oda veya oturum geçersiz.' })}\n\n`)
+          );
+          controller.close();
+        } catch {
+          // Already closed
+        }
         return;
       }
 

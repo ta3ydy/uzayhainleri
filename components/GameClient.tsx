@@ -100,6 +100,41 @@ export function GameClient() {
   const prevDoorsLockedRef = useRef<boolean>(false);
   const prevAlertIdRef = useRef<string | null>(null);
   const prevChatCountRef = useRef<number>(0);
+  const lastSnapshotAtRef = useRef<number>(0);
+
+  const safeReplaceUrl = useCallback((url: string) => {
+    try {
+      window.history.replaceState({}, '', url);
+    } catch {
+      // Sandboxed iframes or strict origins may reject history mutations
+    }
+  }, []);
+
+  const resetLocalRoomState = useCallback(
+    (message?: string) => {
+      try {
+        sessionStorage.removeItem(SESSION_KEY);
+      } catch {
+        // Ignore storage errors
+      }
+      setSession(null);
+      setRoom(null);
+      setConnected(false);
+      setActiveTaskModal(null);
+      setSabotageMenuOpen(false);
+      setTaskDrawerOpen(false);
+      prevPhaseRef.current = null;
+      prevSabotageRef.current = null;
+      prevDoorsLockedRef.current = false;
+      prevAlertIdRef.current = null;
+      prevChatCountRef.current = 0;
+      safeReplaceUrl(window.location.pathname || '/');
+      if (message) {
+        setErrorMsg(message);
+      }
+    },
+    [safeReplaceUrl]
+  );
 
   const showToast = useCallback(
     (text: string, tone: 'info' | 'warning' | 'danger' | 'success' = 'info') => {
@@ -123,11 +158,12 @@ export function GameClient() {
   }, [errorMsg]);
 
   // Tick local clock for smooth cooldown timers & countdown displays
+  const activePhase = room?.phase ?? null;
   useEffect(() => {
-    if (!room || room.phase === 'LOBBY') return;
+    if (!activePhase || activePhase === 'LOBBY') return;
     const id = setInterval(() => setNow(Date.now()), 250);
     return () => clearInterval(id);
-  }, [room]);
+  }, [activePhase]);
 
   // Detect touch device / narrow viewport (<900px) & portrait orientation
   useEffect(() => {
@@ -221,40 +257,94 @@ export function GameClient() {
     }
   }, [nickname, colorId]);
 
-  // Connect to SSE real-time stream whenever session is active
+  // Connect to SSE real-time stream with automatic HTTP polling fallback
   useEffect(() => {
     if (!session) return;
-    const url = `/api/rooms/${encodeURIComponent(
-      session.roomCode
-    )}/stream?playerId=${encodeURIComponent(session.playerId)}&token=${encodeURIComponent(
-      session.sessionToken
-    )}`;
+    let disposed = false;
+    lastSnapshotAtRef.current = Date.now();
 
-    const es = new EventSource(url);
+    const baseQuery = `playerId=${encodeURIComponent(
+      session.playerId
+    )}&token=${encodeURIComponent(session.sessionToken)}`;
+    const streamUrl = `/api/rooms/${encodeURIComponent(session.roomCode)}/stream?${baseQuery}`;
+    const stateUrl = `/api/rooms/${encodeURIComponent(session.roomCode)}/state?${baseQuery}`;
 
-    es.onopen = () => {
+    const applySnapshot = (snap: RoomSnapshot) => {
+      if (disposed) return;
+      lastSnapshotAtRef.current = Date.now();
+      setRoom(snap);
       setConnected(true);
     };
 
-    es.onmessage = (ev) => {
+    const pollSnapshot = async () => {
+      if (disposed) return;
       try {
-        const snap: RoomSnapshot = JSON.parse(ev.data);
-        setRoom(snap);
-        setConnected(true);
+        const res = await fetch(stateUrl, { cache: 'no-store' });
+        if (disposed) return;
+        if (res.status === 404 || res.status === 400) {
+          resetLocalRoomState('Oda süresi doldu veya sunucu yeniden başlatıldı.');
+          return;
+        }
+        if (!res.ok) return;
+        const data = await res.json().catch(() => null);
+        if (data?.snapshot) {
+          applySnapshot(data.snapshot);
+        }
       } catch {
-        // Ignore malformed packet
+        if (!disposed) setConnected(false);
       }
     };
 
-    es.addEventListener('error', () => {
-      setConnected(false);
-    });
+    let es: EventSource | null = null;
+    let sseOpen = false;
+    try {
+      es = new EventSource(streamUrl);
+      es.onopen = () => {
+        if (disposed) return;
+        sseOpen = true;
+        setConnected(true);
+      };
+      es.onmessage = (ev) => {
+        try {
+          const snap: RoomSnapshot = JSON.parse(ev.data);
+          applySnapshot(snap);
+        } catch {
+          // Ignore malformed packet
+        }
+      };
+      es.addEventListener('error', (ev) => {
+        if (disposed) return;
+        sseOpen = false;
+        setConnected(false);
+        const maybeData = (ev as MessageEvent)?.data;
+        if (typeof maybeData === 'string' && maybeData.includes('geçersiz')) {
+          es?.close();
+          resetLocalRoomState('Oda süresi doldu veya sunucu yeniden başlatıldı.');
+          return;
+        }
+        void pollSnapshot();
+      });
+    } catch {
+      sseOpen = false;
+      void pollSnapshot();
+    }
+
+    // Safety fallback poll if SSE is buffered or disconnected behind a proxy
+    const pollId = setInterval(() => {
+      if (disposed) return;
+      const staleMs = Date.now() - lastSnapshotAtRef.current;
+      if (!sseOpen || staleMs > 2400) {
+        void pollSnapshot();
+      }
+    }, 1000);
 
     return () => {
-      es.close();
+      disposed = true;
+      clearInterval(pollId);
+      es?.close();
       setConnected(false);
     };
-  }, [session]);
+  }, [session, resetLocalRoomState]);
 
   const me = useMemo(
     () => (room && session ? room.players.find((p) => p.id === session.playerId) ?? null : null),
@@ -344,10 +434,15 @@ export function GameClient() {
         });
         const data = await res.json().catch(() => null);
         if (!res.ok) {
+          if (res.status === 404 || data?.notFound) {
+            resetLocalRoomState('Oda süresi doldu veya sunucu yeniden başlatıldı.');
+            return false;
+          }
           if (!silent && data?.error) setErrorMsg(data.error);
           return false;
         }
         if (data?.snapshot) {
+          lastSnapshotAtRef.current = Date.now();
           setRoom(data.snapshot);
         }
         return true;
@@ -356,7 +451,7 @@ export function GameClient() {
         return false;
       }
     },
-    [session]
+    [session, resetLocalRoomState]
   );
 
   const handleMove = useCallback(
@@ -393,8 +488,13 @@ export function GameClient() {
       };
       setSession(nextSession);
       setRoom(data.snapshot);
-      sessionStorage.setItem(SESSION_KEY, JSON.stringify(nextSession));
-      window.history.replaceState({}, '', `?oda=${data.roomCode}`);
+      lastSnapshotAtRef.current = Date.now();
+      try {
+        sessionStorage.setItem(SESSION_KEY, JSON.stringify(nextSession));
+      } catch {
+        // Ignore storage errors inside sandboxed iframes
+      }
+      safeReplaceUrl(`?oda=${data.roomCode}`);
     } catch {
       setErrorMsg('Sunucuya ulaşılamadı. Tekrar deneyin.');
     } finally {
@@ -435,8 +535,13 @@ export function GameClient() {
       };
       setSession(nextSession);
       setRoom(data.snapshot);
-      sessionStorage.setItem(SESSION_KEY, JSON.stringify(nextSession));
-      window.history.replaceState({}, '', `?oda=${data.roomCode}`);
+      lastSnapshotAtRef.current = Date.now();
+      try {
+        sessionStorage.setItem(SESSION_KEY, JSON.stringify(nextSession));
+      } catch {
+        // Ignore storage errors inside sandboxed iframes
+      }
+      safeReplaceUrl(`?oda=${data.roomCode}`);
     } catch {
       setErrorMsg('Odaya bağlanırken hata oluştu.');
     } finally {
@@ -449,13 +554,7 @@ export function GameClient() {
     if (session) {
       await sendAction({ type: 'leave' }, true);
     }
-    sessionStorage.removeItem(SESSION_KEY);
-    setSession(null);
-    setRoom(null);
-    setActiveTaskModal(null);
-    setSabotageMenuOpen(false);
-    setTaskDrawerOpen(false);
-    window.history.replaceState({}, '', window.location.pathname);
+    resetLocalRoomState();
   };
 
   const handleCopy = async (kind: 'code' | 'link') => {
@@ -965,6 +1064,8 @@ export function GameClient() {
         players={room.players}
         corpses={room.corpses}
         myId={session.playerId}
+        phase={room.phase}
+        roundNumber={room.roundNumber}
         activeSabotage={room.activeSabotage}
         doorsLockedUntil={room.doorsLockedUntil}
         isPlaying={room.phase === 'PLAYING'}
@@ -1127,12 +1228,14 @@ export function GameClient() {
 
       {/* Floating Transient Alert Toast */}
       <AnimatePresence>
-        {toastMsg && !room.activeSabotage && (
+        {toastMsg && (
           <motion.div
             initial={{ opacity: 0, y: -12 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -12 }}
-            className="pointer-events-none fixed top-20 inset-x-0 z-30 flex justify-center px-4"
+            className={`pointer-events-none fixed inset-x-0 z-30 flex justify-center px-4 ${
+              room.activeSabotage || doorsLockedSec > 0 ? 'top-28 sm:top-20' : 'top-20'
+            }`}
           >
             <div
               className={`rounded-xl px-4 py-2 text-xs sm:text-sm font-semibold border shadow-xl backdrop-blur-md ${

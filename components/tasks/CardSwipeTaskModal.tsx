@@ -37,7 +37,11 @@ export function CardSwipeTaskModal({
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (status === 'accepted' || !trackRef.current) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore pointer capture errors
+    }
     draggingRef.current = true;
     startTimeRef.current = performance.now();
     startXRef.current = e.clientX;

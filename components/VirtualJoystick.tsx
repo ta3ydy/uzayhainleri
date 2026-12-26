@@ -55,7 +55,11 @@ export function VirtualJoystick({ onVectorChange }: VirtualJoystickProps) {
         e.preventDefault();
         e.stopPropagation();
         pointerIdRef.current = e.pointerId;
-        e.currentTarget.setPointerCapture(e.pointerId);
+        try {
+          e.currentTarget.setPointerCapture(e.pointerId);
+        } catch {
+          // Some mobile browsers throw if pointer is already released
+        }
         setActive(true);
         updateFromClientPos(e.clientX, e.clientY);
       }}

@@ -70,6 +70,7 @@ interface InternalRoom {
 interface RoomStoreGlobal {
   rooms: Map<string, InternalRoom>;
   ticker: ReturnType<typeof setInterval> | null;
+  disconnectTimers: Map<string, ReturnType<typeof setTimeout>>;
 }
 
 const globalForRooms = globalThis as unknown as {
@@ -80,7 +81,10 @@ if (!globalForRooms.__uzayHainleriStore) {
   globalForRooms.__uzayHainleriStore = {
     rooms: new Map<string, InternalRoom>(),
     ticker: null,
+    disconnectTimers: new Map<string, ReturnType<typeof setTimeout>>(),
   };
+} else if (!globalForRooms.__uzayHainleriStore.disconnectTimers) {
+  globalForRooms.__uzayHainleriStore.disconnectTimers = new Map();
 }
 
 const store = globalForRooms.__uzayHainleriStore;
@@ -616,12 +620,31 @@ export function joinRoom(
   };
 }
 
+export function getRoomSnapshotForPlayer(
+  codeRaw: string,
+  playerId: string,
+  sessionToken: string
+): RoomSnapshot | null {
+  ensureTicker();
+  const code = codeRaw.toUpperCase().trim();
+  const room = store.rooms.get(code);
+  if (!room) return null;
+  const player = room.players.find(
+    (p) => p.id === playerId && p.sessionToken === sessionToken
+  );
+  if (!player) return null;
+  player.connected = true;
+  player.lastSeenAt = Date.now();
+  return buildSnapshotForPlayer(room, playerId);
+}
+
 export function subscribeToRoom(
   codeRaw: string,
   playerId: string,
   sessionToken: string,
   send: (snapshot: RoomSnapshot) => void
 ): (() => void) | null {
+  ensureTicker();
   const code = codeRaw.toUpperCase().trim();
   const room = store.rooms.get(code);
   if (!room) return null;
@@ -630,6 +653,13 @@ export function subscribeToRoom(
     (p) => p.id === playerId && p.sessionToken === sessionToken
   );
   if (!player) return null;
+
+  const timerKey = `${code}:${playerId}`;
+  const pendingTimer = store.disconnectTimers.get(timerKey);
+  if (pendingTimer) {
+    clearTimeout(pendingTimer);
+    store.disconnectTimers.delete(timerKey);
+  }
 
   player.connected = true;
   player.lastSeenAt = Date.now();
@@ -645,10 +675,24 @@ export function subscribeToRoom(
     room.subscribers.delete(subscriber);
     const stillConnected = Array.from(room.subscribers).some((s) => s.playerId === playerId);
     if (!stillConnected) {
-      player.connected = false;
-      player.lastSeenAt = Date.now();
-      promoteHostIfNeeded(room);
-      broadcast(room);
+      // Short grace period so page refreshes / Strict Mode remounts / brief network blips
+      // don't immediately mark the player offline or transfer host privileges.
+      const prevTimer = store.disconnectTimers.get(timerKey);
+      if (prevTimer) clearTimeout(prevTimer);
+      const timer = setTimeout(() => {
+        store.disconnectTimers.delete(timerKey);
+        const liveRoom = store.rooms.get(code);
+        if (!liveRoom) return;
+        const reconnected = Array.from(liveRoom.subscribers).some((s) => s.playerId === playerId);
+        if (reconnected) return;
+        const target = liveRoom.players.find((p) => p.id === playerId);
+        if (!target) return;
+        if (Date.now() - target.lastSeenAt < 3000) return;
+        target.connected = false;
+        promoteHostIfNeeded(liveRoom);
+        broadcast(liveRoom);
+      }, 3500);
+      store.disconnectTimers.set(timerKey, timer);
     }
   };
 }
@@ -658,15 +702,16 @@ export function handleRoomAction(
   playerId: string,
   sessionToken: string,
   action: ClientActionPayload
-): { ok: true; snapshot: RoomSnapshot } | { ok: false; error: string } {
+): { ok: true; snapshot: RoomSnapshot } | { ok: false; error: string; notFound?: boolean } {
+  ensureTicker();
   const code = codeRaw.toUpperCase().trim();
   const room = store.rooms.get(code);
-  if (!room) return { ok: false, error: 'Oda bulunamadı.' };
+  if (!room) return { ok: false, error: 'Oda bulunamadı.', notFound: true };
 
   const player = room.players.find(
     (p) => p.id === playerId && p.sessionToken === sessionToken
   );
-  if (!player) return { ok: false, error: 'Yetkisiz oyuncu oturumu.' };
+  if (!player) return { ok: false, error: 'Yetkisiz oyuncu oturumu.', notFound: true };
 
   const now = Date.now();
   player.lastSeenAt = now;
