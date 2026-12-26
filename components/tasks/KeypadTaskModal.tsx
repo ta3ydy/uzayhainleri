@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, Delete, KeyRound, X } from 'lucide-react';
 import { gameAudio } from '@/lib/audio';
 
@@ -9,11 +9,12 @@ interface KeypadTaskModalProps {
   onClose: () => void;
 }
 
+function generateAccessCode(): string {
+  return String(Math.floor(1000 + Math.random() * 9000));
+}
+
 export function KeypadTaskModal({ onComplete, onClose }: KeypadTaskModalProps) {
-  const targetCode = useMemo(
-    () => String(Math.floor(1000 + Math.random() * 9000)),
-    []
-  );
+  const targetCode = useMemo(() => generateAccessCode(), []);
 
   const [input, setInput] = useState('');
   const [status, setStatus] = useState<'idle' | 'wrong' | 'success'>('idle');
